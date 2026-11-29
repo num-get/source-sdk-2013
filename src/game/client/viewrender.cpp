@@ -1224,7 +1224,7 @@ void CViewRender::DrawLegModels( const CViewSetup &viewRender, bool drawViewmode
 	// HACK HACK:  Munge the depth range to prevent view model from poking into walls, etc.
 	// Force clipped down range
 	if( bUseDepthHack )
-		pRenderContext->DepthRange( 0.1f + FLT_EPSILON, 0.2f );
+		pRenderContext->DepthRange( 0.1f, 0.2f );
 
 	if ( bShouldDrawPlayerViewModel || bShouldDrawToolViewModels )
 	{

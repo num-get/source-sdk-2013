@@ -52,7 +52,6 @@
 
 #ifdef TF_CLIENT_DLL
 #include "tf_gamerules.h"
-#include "viewrender.h"
 #endif
 
 #if defined USES_ECON_ITEMS

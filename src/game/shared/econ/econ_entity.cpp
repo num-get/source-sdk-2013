@@ -1629,7 +1629,7 @@ void CEconEntity::UpdateSingleParticleSystem( bool bVisible, const attachedparti
 	C_BasePlayer *pOwner = ToBasePlayer(GetOwnerEntity());
 	bool bDrawThisEffect = true;
 #ifdef TF_CLIENT_DLL
-	if ( !pOwner->ShouldDrawThisPlayer() || ( !pOwner->ShouldDrawLocalPlayer() && pOwner->ShouldDrawFirstPersonLegs() ) )
+	if ( !pOwner->ShouldDrawLocalPlayer() )
 #else
 	if ( !pOwner->ShouldDrawThisPlayer() )
 #endif
@@ -1817,8 +1817,46 @@ bool CEconEntity::ShouldDraw()
 	return BaseClass::ShouldDraw();
 }
 
+#ifdef TF_CLIENT_DLL
+bool CEconEntity::IsFirstPersonHeadCosmetic()
+{
+	CTFWearable *pWearable = dynamic_cast<CTFWearable*>( this );
+	if ( !pWearable )
+		return false;
+
+	CEconItemView *pItem = GetAttributeContainer()->GetItem();
+	if ( !pItem || !pItem->IsValid() )
+		return false;
+
+	int iClass = 0;
+	C_TFPlayer *pOwner = ToTFPlayer( GetOwnerEntity() );
+	if ( pOwner )
+	{
+		if ( !pOwner->IsLocalPlayer() )
+			return false;
+
+		if ( C_BasePlayer::ShouldDrawLocalPlayer() )
+			return false;
+
+		iClass = pOwner->GetPlayerClass()->GetClassIndex();
+	}
+
+	int iSlot = pItem->GetStaticData()->GetLoadoutSlot(iClass);
+	int iEquipRegion = pItem->GetStaticData()->GetEquipRegionMask();
+	return ( iSlot == LOADOUT_POSITION_HEAD
+		|| iSlot == LOADOUT_POSITION_MISC
+		|| iSlot == LOADOUT_POSITION_MISC2 )
+		&& ( iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "hat" )
+		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "whole_head" ) );
+}
+#endif
+
 bool CEconEntity::ShouldHideForVisionFilterFlags( void )
 {
+#ifdef TF_CLIENT_DLL
+	if ( IsFirstPersonHeadCosmetic() )
+		return true;
+#endif
 	CEconItemView *pItem = GetAttributeContainer()->GetItem();
 	if ( pItem && pItem->IsValid() )
 	{
