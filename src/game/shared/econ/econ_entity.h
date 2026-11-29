@@ -101,6 +101,9 @@ public:
 
 	// Model swaping
 	bool					ShouldDraw( void );
+#ifdef TF_CLIENT_DLL
+	bool					IsFirstPersonHeadCosmetic( void );
+#endif
 	bool					ShouldHideForVisionFilterFlags( void );
 
 	virtual bool			IsTransparent( void ) OVERRIDE;
