@@ -1843,11 +1843,10 @@ bool CEconEntity::IsFirstPersonHeadCosmetic()
 
 	int iSlot = pItem->GetStaticData()->GetLoadoutSlot(iClass);
 	int iEquipRegion = pItem->GetStaticData()->GetEquipRegionMask();
-	const char *pszItemname = pItem->GetStaticData()->GetItemDefinitionName();
-
 	return ( iSlot == LOADOUT_POSITION_HEAD
 		|| iSlot == LOADOUT_POSITION_MISC
 		|| iSlot == LOADOUT_POSITION_MISC2 )
+		&& !( iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "zombie_body" ) )
 		&& ( iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "hat" )
 		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "whole_head" )
 		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "beard" )
@@ -1856,10 +1855,12 @@ bool CEconEntity::IsFirstPersonHeadCosmetic()
 		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "face" )
 		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "pyro_head_replacement" )
 		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "head_skin" )
-		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "engineer_hair" )	
-		|| ( pszItemname, "Mining Light" ) || ( pszItemname, "Soldier's Stash" )
-		|| ( pszItemname, "Exquisite Rack" ) || ( pszItemname, "The Pencil Pusher" )
-		|| ( pszItemname, "Antlers" ) );
+		|| iEquipRegion & GetItemSchema()->GetEquipRegionBitMaskByName( "engineer_hair" )
+		|| V_stristr ( pItem->GetStaticData()->GetItemDefinitionName(), "Mining Light" )
+		|| V_stristr ( pItem->GetStaticData()->GetItemDefinitionName(), "Soldier's Stash" )
+		|| V_stristr ( pItem->GetStaticData()->GetItemDefinitionName(), "Exquisite Rack" )
+		|| V_stristr ( pItem->GetStaticData()->GetItemDefinitionName(), "The Pencil Pusher" )
+		|| V_stristr ( pItem->GetStaticData()->GetItemDefinitionName(), "Antlers" ) );
 }
 #endif
 

@@ -5565,6 +5565,10 @@ void C_TFPlayer::TurnOnTauntCam( void )
 	if ( tf_taunt_first_person.GetBool() )
 	{
 		// Remain in first-person.
+		if ( ShouldDrawFirstPersonLegs() )
+		{
+			ThirdPersonSwitch( false );
+		}
 	}
 	else
 	{
