@@ -9316,7 +9316,15 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		if ( pTrigger )
 		{
 			bAllowDamage = true;
-			info.SetDamageCustom( TF_DMG_CUSTOM_TRIGGER_HURT );
+
+			if ( FStrEq( "pd_nutcracker", STRING( gpGlobals->mapname ) ) && FStrEq( "Trigger_Mouth_Hurt", STRING( pTrigger->GetEntityName() ) ) )
+			{
+				info.SetDamageCustom( TF_DMG_CUSTOM_NUTCRACKER );
+			}
+			else
+			{
+				info.SetDamageCustom( TF_DMG_CUSTOM_TRIGGER_HURT );
+			}
 		}
 		else
 		{
@@ -9768,7 +9776,7 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		}
 	}
 	
-	if ( IsPlayerClass( TF_CLASS_SPY ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_TELEFRAG ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) )
+	if ( IsPlayerClass( TF_CLASS_SPY ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_TELEFRAG ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_NUTCRACKER ) )
 	{
 		// Trigger feign death if the player has it prepped...
 		if ( m_Shared.IsFeignDeathReady() )
@@ -10876,7 +10884,7 @@ int CTFPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			{
 				int iExplosiveShot = 0;
 				CALL_ATTRIB_HOOK_INT_ON_OTHER( pTFAttacker, iExplosiveShot, explosive_sniper_shot );
-				if ( iExplosiveShot )
+				if ( iExplosiveShot && !m_Shared.IsInvulnerable() )
 				{
 					pSniper->ExplosiveHeadShot( pTFAttacker, this );
 				}
@@ -11085,7 +11093,7 @@ bool CTFPlayer::ShouldGib( const CTakeDamageInfo &info )
 			return true;
 	}
 
-	if ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC )
+	if ( ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 		return true;
 
 	int iCritOnHardHit = 0;
@@ -11634,14 +11642,13 @@ void CTFPlayer::CheckSpellHalloweenDeathGhosts( const CTakeDamageInfo &info, CTF
 		CALL_ATTRIB_HOOK_INT_ON_OTHER( pWeapon, iHalloweenDeathGhosts, halloween_death_ghosts );
 		if ( iHalloweenDeathGhosts > 0 )
 		{
-			if ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_BLUE )
-			{
-				DispatchParticleEffect( "halloween_player_death_blue", pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
-			}
-			else if ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_RED )
-			{
-				DispatchParticleEffect( "halloween_player_death", pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
-			}
+			const char *pszParticle = ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_BLUE ) ?
+				"halloween_player_death_blue" : "halloween_player_death";
+
+			// Use TE_TFParticleEffect rather than DispatchParticleEffect: the latter goes through te->DispatchEffect,
+			// which culls the killer during their usercmd (SuppressHostEvents), and the client doesn't predict this effect.
+			CPVSFilter filter( pTFVictim->GetAbsOrigin() );
+			TE_TFParticleEffect( filter, 0.0, pszParticle, pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
 		}
 	}
 }
@@ -11804,7 +11811,8 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 		if ( ( info.GetAttacker() == info.GetInflictor() && info.GetAttacker() && info.GetAttacker()->IsBSPModel() ) ||
 			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_TRIGGER_HURT ) ||
 			 ( info.GetDamageType() & DMG_VEHICLE ) ||
-			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) )
+			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || // a croc got him!
+			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 		{
 			pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 10.0 );
 
@@ -12684,7 +12692,7 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 			CTFPlayer *pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 5.0 );
 			if ( pRecentDamager )
 			{
-				if ( info.GetDamageCustom() != TF_DMG_CUSTOM_CROC )
+				if ( ( info.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) && ( info.GetDamageCustom() != TF_DMG_CUSTOM_NUTCRACKER ) )
 				{
 					info_modified.SetDamageCustom( TF_DMG_CUSTOM_SUICIDE );
 				}
@@ -13056,7 +13064,8 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 	if ( ( info.GetAttacker() == info.GetInflictor() && info.GetAttacker() && info.GetAttacker()->IsBSPModel() ) ||
 		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_TRIGGER_HURT ) ||
 		 ( info.GetDamageType() & DMG_VEHICLE ) ||
-		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) )
+		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || // a croc got him!
+		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 	{
 		CTFPlayer *pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 5.0 );
 		if ( pRecentDamager )
@@ -18163,6 +18172,11 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 		}
 		else if ( !V_stricmp( szResponse, "scenes/player/pyro/low/taunt_bubbles.vcd" ) )
 		{
+			CTFWeaponBase *pWeapon = GetActiveTFWeapon();
+			if ( pWeapon )
+			{
+				pWeapon->SetIsBeingRepurposedForTaunt( true );
+			}
 			m_flTauntAttackTime = gpGlobals->curtime + 3.0f;
 			m_iTauntAttack = TAUNTATK_PYRO_ARMAGEDDON;
 
@@ -18279,6 +18293,11 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 	{
 		if ( !V_stricmp( szResponse, "scenes/player/engineer/low/taunt07.vcd" ) )
 		{
+			CTFWeaponBase *pWeapon = GetActiveTFWeapon();
+			if ( pWeapon )
+			{
+				pWeapon->SetIsBeingRepurposedForTaunt( true );
+			}
 			m_flTauntAttackTime = gpGlobals->curtime + 3.695f;
 			m_iTauntAttack = TAUNTATK_ENGINEER_GUITAR_SMASH;
 		}

@@ -158,6 +158,7 @@ void CMDLPanel::SetMDL( MDLHandle_t handle, void *pProxyData )
 		delete m_RootMDL.m_pStudioHdr;
 	}
 	m_RootMDL.m_pStudioHdr = new CStudioHdr( m_RootMDL.m_MDL.GetStudioHdr(), g_pMDLCache );
+	m_RootMDL.m_unMdlCacheSerial = vgui::ivgui()->GetMdlCacheSerial();
 	m_RootMDL.m_MDL.m_pProxyData = pProxyData;
 
 	Vector vecMins, vecMaxs;
@@ -335,7 +336,7 @@ void CMDLPanel::DrawCollisionModel()
 	static color32 color = {255,0,0,0};
 
 	IVPhysicsKeyParser *pParser = g_pPhysicsCollision->VPhysicsKeyParserCreate( pCollide->pKeyValues );
-	CStudioHdr &studioHdr = *m_RootMDL.m_pStudioHdr;
+	CStudioHdr &studioHdr = *GetRootStudioHdr();
 
 	matrix3x4_t pBoneToWorld[MAXSTUDIOBONES];
 	m_RootMDL.m_MDL.SetUpBones( m_RootMDL.m_MDLToWorld, MAXSTUDIOBONES, pBoneToWorld );
@@ -455,7 +456,7 @@ void CMDLPanel::OnPaint3D()
 	}
 
 	// Draw the MDL
-	CStudioHdr &studioHdr = *m_RootMDL.m_pStudioHdr;
+	CStudioHdr &studioHdr = *GetRootStudioHdr();
 
 	SetupFlexWeights();
 
@@ -482,7 +483,7 @@ void CMDLPanel::OnPaint3D()
 		if ( m_aMergeMDLs[iMerge].m_bDisabled )
 			continue;
 
-		// Get the merge studio header.
+		// Get the merge studio header. (Already validated by the GetRootStudioHdr() call above.)
 		CStudioHdr *pMergeHdr = m_aMergeMDLs[iMerge].m_pStudioHdr;
 		matrix3x4_t *pMergeBoneToWorld = &matMergeBoneToWorld[0];
 
@@ -566,7 +567,7 @@ void CMDLPanel::SetPoseParameters( const float *pPoseParameters, int nCount )
 	}
 	else if ( m_RootMDL.m_MDL.GetMDL() != MDLHANDLE_INVALID )
 	{
-		CStudioHdr &studioHdr = *m_RootMDL.m_pStudioHdr;
+		CStudioHdr &studioHdr = *GetRootStudioHdr();
 		Studio_CalcDefaultPoseParameters( &studioHdr, m_PoseParameters, MAXSTUDIOPOSEPARAM );
 	}
 }
@@ -577,9 +578,10 @@ void CMDLPanel::SetPoseParameters( const float *pPoseParameters, int nCount )
 //-----------------------------------------------------------------------------
 bool CMDLPanel::SetPoseParameterByName( const char *pszName, float fValue )
 {
-	if ( !m_RootMDL.m_pStudioHdr )
+	CStudioHdr *pStudioHdr = GetRootStudioHdr();
+	if ( !pStudioHdr )
 		return false;
-	CStudioHdr &studioHdr = *m_RootMDL.m_pStudioHdr;
+	CStudioHdr &studioHdr = *pStudioHdr;
 	int nPoseCount = studioHdr.GetNumPoseParameters();
 
 	for ( int i = 0; i < nPoseCount; ++i )
@@ -691,9 +693,10 @@ void CMDLPanel::Paint()
 //-----------------------------------------------------------------------------
 void CMDLPanel::DoAnimationEvents()
 {
-	if ( !m_RootMDL.m_pStudioHdr )
+	CStudioHdr *pStudioHdr = GetRootStudioHdr();
+	if ( !pStudioHdr )
 		return;
-	CStudioHdr &studioHdr = *m_RootMDL.m_pStudioHdr;
+	CStudioHdr &studioHdr = *pStudioHdr;
 
 	// If we don't have any sequences, don't do anything
 	if ( studioHdr.GetNumSeq() < 1 )
@@ -856,6 +859,7 @@ void CMDLPanel::SetMergeMDL( MDLHandle_t handle, void *pProxyData, int nSkin /*=
 	m_aMergeMDLs[iIndex].m_bDisabled = false;
 
 	m_aMergeMDLs[iIndex].m_pStudioHdr = new CStudioHdr( m_aMergeMDLs[iIndex].m_MDL.GetStudioHdr(), g_pMDLCache );
+	m_aMergeMDLs[iIndex].m_unMdlCacheSerial = vgui::ivgui()->GetMdlCacheSerial();
 
 	// Need to invalidate the layout so the panel will adjust is LookAt for the new model.
 	InvalidateLayout();
@@ -933,6 +937,8 @@ CMDL *CMDLPanel::GetMergeMDL( MDLHandle_t handle )
 //-----------------------------------------------------------------------------
 CStudioHdr *CMDLPanel::GetMergeMDLStudioHdr( MDLHandle_t handle )
 {
+	ValidateMDLs();
+
 	int nMergeCount = m_aMergeMDLs.Count();
 	for ( int iMerge = 0; iMerge < nMergeCount; ++iMerge )
 	{
@@ -968,6 +974,7 @@ void CMDLPanel::ValidateMDLs()
 
 	if ( m_RootMDL.m_pStudioHdr && m_RootMDL.m_unMdlCacheSerial != uMdlCacheSerial )
 	{
+		delete m_RootMDL.m_pStudioHdr;
 		m_RootMDL.m_pStudioHdr = new CStudioHdr( m_RootMDL.m_MDL.GetStudioHdr(), g_pMDLCache );
 		m_RootMDL.m_unMdlCacheSerial = uMdlCacheSerial;
 	}
@@ -977,8 +984,21 @@ void CMDLPanel::ValidateMDLs()
 	{
 		if ( m_aMergeMDLs[iMerge].m_pStudioHdr && m_aMergeMDLs[iMerge].m_unMdlCacheSerial != uMdlCacheSerial )
 		{
+			delete m_aMergeMDLs[iMerge].m_pStudioHdr;
 			m_aMergeMDLs[iMerge].m_pStudioHdr = new CStudioHdr( m_aMergeMDLs[iMerge].m_MDL.GetStudioHdr(), g_pMDLCache );
 			m_aMergeMDLs[iMerge].m_unMdlCacheSerial = uMdlCacheSerial;
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Like C_BaseAnimating::GetModelPtr(), lazily rebuild the cached CStudioHdr
+//			if the MDL cache was flushed. Waiting for OnTick isn't enough: code can
+//			flush (e.g. r_flushlod in the workshop importer) and then immediately
+//			use model panels in the same frame.
+//-----------------------------------------------------------------------------
+CStudioHdr *CMDLPanel::GetRootStudioHdr( void )
+{
+	ValidateMDLs();
+	return m_RootMDL.m_pStudioHdr;
 }

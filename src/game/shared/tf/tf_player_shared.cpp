@@ -7086,9 +7086,9 @@ void CTFPlayerShared::OnAddStealthed( void )
 	// set our offhand weapon to be the invis weapon, but only for the spy's stealth
 	if ( InCond( TF_COND_STEALTHED ) )
 	{
-		for (int i = 0; i < m_pOuter->WeaponCount(); i++) 
+		for ( int i = 0; i < m_pOuter->WeaponCount(); i++ )
 		{
-			CTFWeaponInvis *pWpn = (CTFWeaponInvis *) m_pOuter->GetWeapon(i);
+			CTFWeaponInvis *pWpn = (CTFWeaponInvis *)m_pOuter->GetWeapon( i );
 			if ( !pWpn )
 				continue;
 
@@ -7152,7 +7152,7 @@ void CTFPlayerShared::OnRemoveStealthed( void )
 
 		if ( m_pOuter->IsLocalPlayer() && !InCond( TF_COND_STEALTHED_USER_BUFF_FADING ) )
 		{
-			IMaterial* pMaterial = view->GetScreenOverlayMaterial();
+			IMaterial *pMaterial = view->GetScreenOverlayMaterial();
 			if ( pMaterial && FStrEq( pMaterial->GetName(), TF_SCREEN_OVERLAY_MATERIAL_STEALTH ) )
 			{
 				view->SetScreenOverlayMaterial( NULL );
@@ -8416,6 +8416,8 @@ void CTFPlayerShared::CompleteDisguise( void )
 	// Update the player model and skin.
 	m_pOuter->UpdateModel();
 	m_pOuter->ClearExpression();
+
+	RemoveDisguiseWeapon();
 
 	FindDisguiseTarget();
 
