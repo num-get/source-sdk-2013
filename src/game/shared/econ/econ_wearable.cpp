@@ -354,8 +354,8 @@ CTFWearableItem::CTFWearableItem()
 ShadowType_t CEconWearable::ShadowCastType()
 {
 #ifdef TF_CLIENT_DLL
-	CBasePlayer *pOwner = ToBasePlayer( GetOwnerEntity() );
-	if ( pOwner && !pOwner->ShouldDrawLocalPlayer() && pOwner->ShouldDrawFirstPersonLegs() )
+	CBasePlayer *pPlayerOwner = ToBasePlayer( GetOwnerEntity() );
+	if ( pPlayerOwner && !IsViewModelWearable() && pPlayerOwner->ShouldDrawFirstPersonLegs() )
 		return SHADOWS_NONE;
 #endif
 	if ( ShouldDraw() )
@@ -383,29 +383,22 @@ bool CEconWearable::ShouldDraw( void )
 	if ( bUseViewModel )
 	{
 		// VM mode.
+#ifdef TF_CLIENT_DLL
+		if ( !IsViewModelWearable() && !pPlayerOwner->ShouldDrawFirstPersonLegs() )
+#else
 		if ( !IsViewModelWearable() )
+#endif
 		{
 			return false;
 		}
 	}
 	else
 	{
-#ifdef TF_CLIENT_DLL
-		if ( pPlayerOwner->ShouldDrawLocalPlayer() || !pPlayerOwner->ShouldDrawFirstPersonLegs() )
-		{
-			// Non-viewmodel mode.
-			if ( IsViewModelWearable() )
-			{
-				return false;
-			}
-		}
-#else
 		// Non-viewmodel mode.
 		if ( IsViewModelWearable() )
 		{
 			return false;
 		}
-#endif
 	}
 
 	if ( !ShouldDrawWhenPlayerIsDead() && !pPlayerOwner->IsAlive() )
@@ -473,9 +466,8 @@ RenderGroup_t CEconWearable::GetRenderGroup()
 		return RENDER_GROUP_VIEW_MODEL_TRANSLUCENT;
 
 #ifdef TF_CLIENT_DLL
-	C_TFPlayer *pLocalPlayer = C_TFPlayer::GetLocalTFPlayer();
-	CBasePlayer *pOwner = ToBasePlayer( GetOwnerEntity() );
-	if ( pOwner == pLocalPlayer && !pLocalPlayer->ShouldDrawLocalPlayer() && pLocalPlayer->ShouldDrawThisPlayer() && pLocalPlayer->InFirstPersonView() && !pLocalPlayer->IsTaunting() )
+	CBasePlayer *pPlayerOwner = ToBasePlayer( GetOwnerEntity() );
+	if ( pPlayerOwner && pPlayerOwner->ShouldDrawFirstPersonLegs() )
 		return RENDER_GROUP_LEG_MODEL;
 #endif
 

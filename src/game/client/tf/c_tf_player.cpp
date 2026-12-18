@@ -5587,10 +5587,6 @@ void C_TFPlayer::TurnOnTauntCam( void )
 	if ( tf_taunt_first_person.GetBool() )
 	{
 		// Remain in first-person.
-		if ( ShouldDrawFirstPersonLegs() )
-		{
-			ThirdPersonSwitch( false );
-		}
 	}
 	else
 	{
@@ -8778,6 +8774,190 @@ void BuildHandScaleTransformations( CBaseAnimating *pObject, CStudioHdr *hdr, Ve
 	}
 }
 
+static ConVar ff_use_fp_legs("ff_use_fp_legs", "0", FCVAR_ARCHIVE, "Displays the player's legs when in firstperson mode.");
+//-----------------------------------------------------------------------------
+// Purpose: Accessor used for determing showing our FP legs.
+//          This should display when the player is in firstperson and not showing another model already.
+//-----------------------------------------------------------------------------
+bool C_TFPlayer::ShouldDrawFirstPersonLegs()
+{
+	if ( !ff_use_fp_legs.GetBool() )
+		return false;
+
+	if ( !IsLocalPlayer() || !IsAlive() )
+		return false;
+
+	if ( !InFirstPersonView() || ShouldDrawThisPlayer() )
+		return false;
+
+	if ( IsTaunting() )
+		return false;
+
+	if ( m_PlayerClass.HasCustomModel() )
+		return false;
+
+	return true;
+}
+
+extern ConVar cl_meathook_neck_pivot_ingame_up;
+extern ConVar cl_meathook_neck_pivot_ingame_fwd;
+//-----------------------------------------------------------------------------
+// Purpose: In meathook mode, fix the bone transforms to hang the user's own
+//			avatar under the camera.
+//-----------------------------------------------------------------------------
+static void BuildFirstPersonLegsTransformations( C_TFPlayer *pPlayer, CStudioHdr *hdr, Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform, int boneMask, CBoneBitList &boneComputed )
+{
+	const studiohdr_t *pHdr = modelinfo->GetStudiomodel( pPlayer->GetModel() );
+	if ( !pHdr )
+		return;
+
+	if ( !DrawingMainView() )
+	{
+		return;
+	}
+
+	int iHead = pPlayer->LookupBone( "bip_head" );
+	if ( iHead == -1 )
+	{
+		return;
+	}
+
+	matrix3x4_t &mHeadTransform = pPlayer->GetBoneForWrite( iHead );
+
+	// Find out where the player's head (driven by the HMD) is in the world.
+	// We can't move this with animations or effects without causing nausea, so we need to move
+	// the whole body so that the animated head is in the right place to match the player-controlled head.
+	Vector vHeadUp;
+	Vector vRealPivotPoint;
+
+	// "up" on the head bone is along the negative Y axis - not sure why.
+	//Vector vHeadTransformUp ( -mHeadTransform[0][1], -mHeadTransform[1][1], -mHeadTransform[2][1] );
+	//Vector vHeadTransformFwd ( mHeadTransform[0][1], mHeadTransform[1][1], mHeadTransform[2][1] );
+	Vector vHeadTransformTranslation ( mHeadTransform[0][3], mHeadTransform[1][3], mHeadTransform[2][3] );
+
+
+	// figure out where to put the body from the aim angles
+	Vector vForward, vRight, vUp;
+	AngleVectors( MainViewAngles(), &vForward, &vRight, &vUp );
+
+	float fUp = cl_meathook_neck_pivot_ingame_up.GetFloat();
+	float fFwd = cl_meathook_neck_pivot_ingame_fwd.GetFloat();
+
+	if ( ff_use_fp_legs.GetInt() == 1 )
+	{
+		C_TFPlayer *pLocalTFPlayer = C_TFPlayer::GetLocalTFPlayer();
+		CTFWeaponBase *pWeapon = pLocalTFPlayer->GetActiveTFWeapon();
+
+		const bool bEngineer = pLocalTFPlayer->IsPlayerClass( TF_CLASS_ENGINEER ) && pWeapon && pWeapon->GetWeaponID() != TF_WEAPON_BUILDER;
+		const bool bSpy = pLocalTFPlayer->IsPlayerClass( TF_CLASS_SPY );
+		fFwd += RemapValClamped( pLocalTFPlayer->GetViewOffset().z, pLocalTFPlayer->GetClassEyeHeight().z, VEC_DUCK_VIEW_SCALED( pLocalTFPlayer ).z, 0.f, bEngineer ? 4.f : bSpy ? 14.f : 10.f );
+
+		if ( pLocalTFPlayer->GetClassEyeHeight().z == 75 )
+		{
+			fFwd += RemapValClamped( MainViewAngles().x, 65.f, 85.f, 10.f, 0.f );
+		}
+
+		if ( pLocalTFPlayer->IsPlayerClass( TF_CLASS_HEAVYWEAPONS ) && pWeapon && ( pWeapon->GetWeaponID() == TF_WEAPON_MINIGUN || pWeapon->GetWeaponID() == TF_WEAPON_SHOTGUN_HWG
+			|| pWeapon->GetWeaponID() == TF_WEAPON_LUNCHBOX ) )
+		{
+			fUp += 18.f;
+		}
+		else if ( pLocalTFPlayer->IsPlayerClass( TF_CLASS_SCOUT ) || pLocalTFPlayer->IsPlayerClass( TF_CLASS_SOLDIER ) || pLocalTFPlayer->IsPlayerClass( TF_CLASS_DEMOMAN ) ||
+			pLocalTFPlayer->IsPlayerClass( TF_CLASS_HEAVYWEAPONS ) || ( pLocalTFPlayer->IsPlayerClass( TF_CLASS_PYRO ) && pWeapon && ( pWeapon->GetWeaponID() == TF_WEAPON_FIREAXE ||
+			pWeapon->GetWeaponID() == TF_WEAPON_BREAKABLE_SIGN ) ) )
+		{
+			fUp += 12.f;
+		}
+		else
+		{
+			fUp += 7.f;
+		}
+	}
+
+	vRealPivotPoint = MainViewOrigin() - ( vUp * fUp ) - ( vForward * fFwd );
+
+	Vector vDeltaToAdd = vRealPivotPoint - vHeadTransformTranslation;
+
+
+	// Now add this offset to the entire skeleton.
+	for (int i = 0; i < hdr->numbones(); i++)
+	{
+		// Only update bones reference by the bone mask.
+		if ( !( hdr->boneFlags( i ) & boneMask ) )
+		{
+			continue;
+		}
+		matrix3x4_t& bone = pPlayer->GetBoneForWrite( i );
+		Vector vBonePos;
+		MatrixGetTranslation ( bone, vBonePos );
+		vBonePos += vDeltaToAdd;
+		MatrixSetTranslation ( vBonePos, bone );
+	}
+
+	// Then scale the head to zero, but leave its position - forms a "neck stub".
+	// This prevents us rendering junk all over the screen, e.g. inside of mouth, etc.
+	MatrixScaleByZero( mHeadTransform );
+
+	// TODO: right now we nuke the hats by shrinking them to nothing,
+	// but it feels like we should do something more sensible.
+	// For example, for one sniper taunt he takes his hat off and waves it - would be nice to see it then.
+	int iHelm = pPlayer->LookupBone( "prp_helmet" );
+	if ( iHelm != -1 )
+	{
+		// Scale the helmet.
+		matrix3x4_t  &transformhelmet = pPlayer->GetBoneForWrite( iHelm );
+		MatrixScaleByZero( transformhelmet );
+	}
+
+	iHelm = pPlayer->LookupBone( "prp_hat" );
+	if ( iHelm != -1 )
+	{
+		matrix3x4_t  &transformhelmet = pPlayer->GetBoneForWrite( iHelm );
+		MatrixScaleByZero( transformhelmet );
+	}
+
+	int iCollarL = pPlayer->LookupBone( "bip_collar_L" );
+	if ( iCollarL != -1 )
+	{
+		Vector vCollapsePos;
+		MatrixGetTranslation( pPlayer->GetBone( iCollarL ), vCollapsePos );
+
+		CUtlVector< const mstudiobone_t * > vecChildBones;
+		AppendChildren_R( &vecChildBones, pHdr, iCollarL );
+
+		FOR_EACH_VEC( vecChildBones, i )
+		{
+			int iChildBone = pPlayer->LookupBone( vecChildBones[i]->pszName() );
+			if ( iChildBone == -1 )
+				continue;
+
+			matrix3x4_t &transform = pPlayer->GetBoneForWrite( iChildBone );
+			MatrixScaleByZero( transform );
+			MatrixSetTranslation( vCollapsePos, transform );
+		}
+	}
+
+	int iCollarR = pPlayer->LookupBone( "bip_collar_R" );
+	if ( iCollarR != -1 )
+	{
+		Vector vCollapsePos;
+		MatrixGetTranslation( pPlayer->GetBone( iCollarR ), vCollapsePos );
+
+		CUtlVector< const mstudiobone_t * > vecChildBones;
+		AppendChildren_R( &vecChildBones, pHdr, iCollarR );
+
+		FOR_EACH_VEC( vecChildBones, i )
+		{
+			int iChildBone = pPlayer->LookupBone( vecChildBones[i]->pszName() );
+			if ( iChildBone == -1 )
+				continue;
+
+			matrix3x4_t &transform = pPlayer->GetBoneForWrite( iChildBone );
+			MatrixScaleByZero( transform );
+			MatrixSetTranslation( vCollapsePos, transform );
+		}
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -8843,6 +9023,11 @@ void C_TFPlayer::BuildTransformations( CStudioHdr *hdr, Vector *pos, Quaternion 
 	BuildHandScaleTransformations( this, hdr, pos, q, cameraTransform, boneMask, boneComputed, m_flHandScale );
 
 	BuildFirstPersonMeathookTransformations( hdr, pos, q, cameraTransform, boneMask, boneComputed, "bip_head" );
+
+	if ( ShouldDrawFirstPersonLegs() )
+	{
+		BuildFirstPersonLegsTransformations( this, hdr, pos, q, cameraTransform, boneMask, boneComputed );
+	}
 }
 
 
@@ -9290,7 +9475,7 @@ ShadowType_t C_TFPlayer::ShadowCastType( void )
 	if ( m_nRenderFX == kRenderFxRagdoll )
 		return SHADOWS_NONE;
 
-	if ( !ShouldDrawThisPlayer() || ( !ShouldDrawLocalPlayer() && ShouldDrawFirstPersonLegs() ) )
+	if ( !ShouldDrawThisPlayer() )
 	{
 		// First-person with viewmodels.
 		return SHADOWS_NONE;
@@ -9304,7 +9489,7 @@ ShadowType_t C_TFPlayer::ShadowCastType( void )
 
 RenderGroup_t C_TFPlayer::GetRenderGroup()
 {
-	if ( !ShouldDrawLocalPlayer() && ShouldDrawThisPlayer() && InFirstPersonView() && !IsTaunting() )
+	if ( ShouldDrawFirstPersonLegs() )
 		return RENDER_GROUP_LEG_MODEL;
 
 	return BaseClass::GetRenderGroup();

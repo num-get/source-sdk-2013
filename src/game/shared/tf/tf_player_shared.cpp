@@ -10669,7 +10669,7 @@ void CTFPlayer::FireBullet( CTFWeaponBase *pWpn, const FireBulletsInfo_t &info, 
 				bool bInToolRecordingMode = clienttools->IsInRecordingMode();
 
 				// If we're using a viewmodel, override vecStart with the muzzle of that - just for the visual effect, not gameplay.
-				if ( ( pLocalPlayer != NULL ) && ( !pLocalPlayer->ShouldDrawThisPlayer() || pLocalPlayer->ShouldDrawFirstPersonLegs() ) && !bInToolRecordingMode && pWpn )
+				if ( ( pLocalPlayer != NULL ) && !pLocalPlayer->ShouldDrawThisPlayer() && !bInToolRecordingMode && pWpn )
 				{
 					C_BaseAnimating *pAttachEnt = pWpn->GetAppropriateWorldOrViewModel();
 					if ( pAttachEnt != NULL )
@@ -12985,7 +12985,7 @@ void CTFPlayer::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, float
 #ifdef CLIENT_DLL
 	// Don't make predicted footstep sounds in third person, animevents will take care of that.
 	C_TFPlayer *pLocalPlayer = C_TFPlayer::GetLocalTFPlayer();
-	if ( prediction->InPrediction() && pLocalPlayer->ShouldDrawThisPlayer() )
+	if ( prediction->InPrediction() && ( C_BasePlayer::ShouldDrawLocalPlayer() || pLocalPlayer->ShouldDrawFirstPersonLegs() ) )
 		return;
 #endif
 

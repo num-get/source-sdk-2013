@@ -229,7 +229,7 @@ public:
 	bool						InFirstPersonView();
 	bool						ShouldDrawThisPlayer();
 #ifdef TF_CLIENT_DLL
-	bool						ShouldDrawFirstPersonLegs();
+	virtual bool				ShouldDrawFirstPersonLegs()	{ return false; }
 #endif
 
 	// Called by the view model if its rendering is being overridden.

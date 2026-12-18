@@ -346,7 +346,7 @@ bool CTFWearable::ShouldDraw()
 				if ( pOwner == C_TFPlayer::GetLocalTFPlayer() && pOwner->GetActiveTFWeapon() )
 				{
 					if ( pOwner->GetActiveTFWeapon()->GetWeaponID() == TF_WEAPON_ROCKETPACK
-						&& !pOwner->ShouldDrawLocalPlayer() && pOwner->ShouldDrawFirstPersonLegs() )
+						&& pOwner->ShouldDrawFirstPersonLegs() )
 						return false;
 				}
 			}
