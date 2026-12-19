@@ -100,6 +100,7 @@ public:
 
 	virtual Vector GetObserverCamOrigin( void );
 	virtual int DrawModel( int flags );
+	virtual bool ShouldDrawFirstPersonLegs() OVERRIDE;
 
 	virtual void ApplyBoneMatrixTransform( matrix3x4_t& transform );
 	virtual void BuildTransformations( CStudioHdr *hdr, Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform, int boneMask, CBoneBitList &boneComputed );
@@ -479,6 +480,7 @@ public:
 	virtual void GetShadowRenderBounds( Vector &mins, Vector &maxs, ShadowType_t shadowType );
 	virtual void GetRenderBounds( Vector& theMins, Vector& theMaxs );
 	virtual bool GetShadowCastDirection( Vector *pDirection, ShadowType_t shadowType ) const;
+	virtual RenderGroup_t	GetRenderGroup();
 
 	CMaterialReference *GetInvulnMaterialRef( void ) { return &m_InvulnerableMaterial; }
 	bool IsNemesisOfLocalPlayer();
@@ -1065,6 +1067,8 @@ public:
 
 	float GetPercentInvisible( void ) { return m_flPercentInvisible; }
 	bool IsCloaked( void ) { return m_bCloaked; }
+
+	virtual ShadowType_t ShadowCastType( void ) OVERRIDE;
 
 	int GetRagdollTeam( void ) { return m_iTeam; }
 

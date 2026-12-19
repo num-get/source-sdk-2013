@@ -95,7 +95,7 @@ extern ConVar cl_crosshair_file;
 #endif
 
 extern ConVar ff_new_weapon_switch_speed;
-extern ConVar ff_new_shield_charge;
+extern ConVar ff_use_new_airblast;
 
 //=============================================================================
 //
@@ -696,6 +696,13 @@ const char *CTFWeaponBase::GetWorldModel( void ) const
 		{
 			iClass = pPlayer->GetPlayerClass()->GetClassIndex();
 			iTeam = pPlayer->GetTeamNumber();
+			
+			//if this is a disguise weapon we need the disguise target's team and class
+			if ( m_bDisguiseWeapon )
+			{
+				iClass = ( pPlayer->m_Shared.GetDisguiseClass() ? pPlayer->m_Shared.GetDisguiseClass() : iClass );
+				iTeam = ( pPlayer->m_Shared.GetDisguiseTeam() ? pPlayer->m_Shared.GetDisguiseTeam() : iTeam );
+			}
 		}
 
 		return pItem->GetPlayerDisplayModel( iClass, iTeam );
@@ -985,7 +992,7 @@ void CTFWeaponBase::UpdateExtraWearables()
 				// Precaching may be needed here, because we allow virtually everything to be loaded on demand now.
 				pExtraWearableItem->PrecacheModel( pEconItemView->GetExtraWearableViewModel() );
 			}
-			pExtraWearableItem->SetDisguiseWearable(m_bDisguiseWeapon);
+			pExtraWearableItem->SetDisguiseWearable( m_bDisguiseWeapon );
 			pExtraWearableItem->AddSpawnFlags( SF_NORESPAWN );
 			pExtraWearableItem->SetAlwaysAllow( true );
 			DispatchSpawn( pExtraWearableItem );
@@ -1011,7 +1018,7 @@ void CTFWeaponBase::UpdateExtraWearables()
 				pExtraWearableItem->PrecacheModel( pEconItemView->GetExtraWearableModel() );
 			}
 
-			pExtraWearableItem->SetDisguiseWearable(m_bDisguiseWeapon);
+			pExtraWearableItem->SetDisguiseWearable( m_bDisguiseWeapon );
 			pExtraWearableItem->AddSpawnFlags( SF_NORESPAWN );
 			pExtraWearableItem->SetAlwaysAllow( true );
 			DispatchSpawn( pExtraWearableItem );
@@ -1128,7 +1135,7 @@ void CTFWeaponBase::Drop( const Vector &vecVelocity )
 	// the spy's viewmodel and accumulates one per swap. The world-model
 	// extra (e.g. soldier banner) is intentionally NOT removed here so
 	// it remains visible across disguise-weapon swaps within the same
-	// disguise; We cap Wearables during assingment
+	// disguise; We cap Wearables during assignment
 	// RemoveDisguiseWearables sweeps it up at full disguise removal which prevents the leak.
 	if ( m_bDisguiseWeapon && m_hExtraWearableViewModel )
 	{
@@ -1286,7 +1293,7 @@ bool CTFWeaponBase::Deploy( void )
 		int iIsSword = 0;
 		CALL_ATTRIB_HOOK_INT_ON_OTHER( pLastWeapon, iIsSword, is_a_sword );
 		CALL_ATTRIB_HOOK_INT( iIsSword, is_a_sword );
-		if ( iIsSword && ff_new_shield_charge.GetBool() )
+		if ( iIsSword )
 		{
 			// swords deploy and holster 75% slower
 			flDeployTimeMultiplier *= 1.75f;
@@ -2071,7 +2078,7 @@ bool CTFWeaponBase::ReloadSingly( void )
 				int nCanOverload = 0;
 				CALL_ATTRIB_HOOK_INT( nCanOverload, can_overload );
 				if ( ( !CanOverload() && ( Clip1() == GetMaxClip1() || pPlayer->GetAmmoCount( m_iPrimaryAmmoType ) <= 0 ) ) ||
-						( CanOverload() && nCanOverload > 1 && pPlayer->GetAmmoCount( m_iPrimaryAmmoType ) <= 0 ) )
+						( CanOverload() && nCanOverload == 2 && pPlayer->GetAmmoCount( m_iPrimaryAmmoType ) <= 0 ) )
 				{
 					m_iReloadMode.Set( TF_RELOAD_FINISH );
 				}
@@ -2582,7 +2589,7 @@ bool CTFWeaponBase::CanInspect() const
 {
 	int iInspect = 0;
 	CALL_ATTRIB_HOOK_INT( iInspect, weapon_allow_inspect );
-	return iInspect > -1;
+	return iInspect >= 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -3104,8 +3111,7 @@ bool CTFWeaponBase::UsingViewModel()
 {
 	C_TFPlayer *pPlayerOwner = GetTFPlayerOwner();
 	bool bIsFirstPersonView = IsFirstPersonView();
-	bool bUsingViewModel = bIsFirstPersonView && ( pPlayerOwner != NULL ) && ( !pPlayerOwner->ShouldDrawThisPlayer() ||
-							( !pPlayerOwner->ShouldDrawLocalPlayer() && pPlayerOwner->ShouldDrawFirstPersonLegs() ) );
+	bool bUsingViewModel = bIsFirstPersonView && ( pPlayerOwner != NULL ) && !pPlayerOwner->ShouldDrawThisPlayer();
 	return bUsingViewModel;
 }
 
@@ -3386,7 +3392,7 @@ void CTFWeaponBase::UpdateAttachmentModels( void )
 					if ( iModelIndex >= 0 )
 					{
 						AttachedModelData_t attachedModelData;
-						attachedModelData.m_pModel			   = modelinfo->GetModel( iModelIndex );
+						attachedModelData.m_pModel = modelinfo->GetModel( iModelIndex );
 						attachedModelData.m_iModelDisplayFlags = pModel->m_iModelDisplayFlags;
 						m_vecAttachedModels.AddToTail( attachedModelData );
 					}
@@ -3406,7 +3412,7 @@ void CTFWeaponBase::UpdateAttachmentModels( void )
 						{
 							attachedmodel_t	*pModel = pItemDef->GetAttachedModelDataFestivized( iTeamNumber, i );
 
-							int iModelIndex = modelinfo->GetModelIndex( pModel->m_pszModelName );
+							int iModelIndex = modelinfo->GetModelIndex( GameRules() ? GameRules()->TranslateEffectForVisionFilter( "weapons", pModel->m_pszModelName ) : pModel->m_pszModelName );
 							if ( iModelIndex >= 0 )
 							{
 								AttachedModelData_t attachedModelData;
@@ -3497,7 +3503,7 @@ void CTFWeaponBase::UpdateModelIndex()
 	// clientside animation sequences on this model, which will be using bad sequences for the world model.
 	int iDesiredModelIndex = 0;
 	C_BasePlayer *pOwner = ToBasePlayer(GetOwner());
-	if ( !pOwner->ShouldDrawThisPlayer() || ( !pOwner->ShouldDrawLocalPlayer() && pOwner->ShouldDrawFirstPersonLegs() ) )
+	if ( !pOwner->ShouldDrawThisPlayer() )
 	{
 		iDesiredModelIndex = m_iViewModelIndex;
 	}
@@ -5174,12 +5180,12 @@ void CTFWeaponBase::ApplyOnHitAttributes( CBaseEntity *pVictimBaseEntity, CTFPla
 	// Heal on hits
 	int iModHealthOnHit = 0;
 	CALL_ATTRIB_HOOK_INT( iModHealthOnHit, add_onhit_addhealth );
-	if ( iModHealthOnHit )
+	/*if ( iModHealthOnHit )
 	{
 		// Scale Health mod with damage dealt, input being the maximum amount of health possible
 		float flScale = Clamp( info.GetDamage() / info.GetBaseDamage(), 0.f, 1.0f );
 		iModHealthOnHit = Max( 3, (int)( (float)iModHealthOnHit * flScale ) );
-	}
+	}*/
 
 	// Charge meter on hit
 	float flChargeRefill = 0.0f;
@@ -5567,15 +5573,15 @@ void CTFWeaponBase::ApplyOnInjuredAttributes( CTFPlayer *pVictim, CTFPlayer *pAt
 		{
 			int iMode = 0;
 			CALL_ATTRIB_HOOK_INT_ON_OTHER ( pVictim, iMode, freeze_backstab_victim )
-			if ( iMode == 1 )
+			if ( iMode == 2 )
+			{
+				pVictim->m_Shared.AddCond( TF_COND_FIRE_IMMUNE, iBecomeFireproofOnHitByFire );
+			}
+			else
 			{
 				pVictim->m_Shared.AddCond( TF_COND_FIRE_IMMUNE, 1.f );
 				// STAGING_SPY
 				pVictim->m_Shared.AddCond( TF_COND_AFTERBURN_IMMUNE, iBecomeFireproofOnHitByFire );
-			}
-			else
-			{
-				pVictim->m_Shared.AddCond( TF_COND_FIRE_IMMUNE, iBecomeFireproofOnHitByFire );
 			}
 
 			if ( pVictim->m_Shared.InCond( TF_COND_BURNING ) )
@@ -5967,6 +5973,12 @@ bool CTFWeaponBase::DeflectProjectiles()
 	const int maxCollectedEntities = 64;
 	CBaseEntity	*pObjects[ maxCollectedEntities ];
 	int count = UTIL_EntitiesInSphere( pObjects, maxCollectedEntities, vecCenter, GetDeflectionRadius(), FL_CLIENT | FL_GRENADE );
+
+	const Vector vecBlastSize = Vector( 128, 128, 64 );
+	if ( !ff_use_new_airblast.GetBool() )
+	{
+		count = UTIL_EntitiesInBox( pObjects, maxCollectedEntities, vecCenter - vecBlastSize, vecCenter + vecBlastSize, FL_CLIENT | FL_GRENADE );
+	}
 
 	//NDebugOverlay::Sphere( vecCenter, GetDeflectionRadius(), 0, 255, 0, 40, 3 );
 

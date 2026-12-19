@@ -1346,6 +1346,15 @@ bool CTFPlayerAnimState::HandleDucking( Activity &idealActivity )
 		bInDuck = false;
 	}
 
+#ifdef CLIENT_DLL
+	C_TFPlayer *pLocalPlayer = C_TFPlayer::GetLocalTFPlayer();
+	float flDiff = m_pTFPlayer->GetViewOffset().z - VEC_DUCK_VIEW_SCALED( m_pTFPlayer ).z;
+	if ( pLocalPlayer->ShouldDrawFirstPersonLegs() && flDiff > 6.f )
+	{
+		bInDuck = false;
+	}
+#endif
+
 	if ( bInDuck )
 	{
 		if ( GetOuterXYSpeed() < MOVING_MINIMUM_SPEED || m_pTFPlayer->m_Shared.IsLoser() )

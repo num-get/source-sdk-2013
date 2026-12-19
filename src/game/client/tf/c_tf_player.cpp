@@ -1364,6 +1364,18 @@ bool C_TFRagdoll::IsRagdollVisible()
 
 	return true;
 }
+
+//-----------------------------------------------------------------------------
+// 
+//-----------------------------------------------------------------------------
+ShadowType_t C_TFRagdoll::ShadowCastType( void )
+{
+	if ( m_bCloaked )
+		return SHADOWS_NONE;
+
+	return BaseClass::ShadowCastType();
+}
+
 #define DISSOLVE_FADE_IN_START_TIME			0.0f
 #define DISSOLVE_FADE_IN_END_TIME			1.0f
 #define DISSOLVE_FADE_OUT_MODEL_START_TIME	1.9f
@@ -1559,7 +1571,8 @@ void C_TFRagdoll::ClientThink( void )
 		if ( vVelocity.LengthSqr() == 0.f )
 		{
 			m_bBatted = false;
-			IGameEvent *event = gameeventmanager->CreateEvent( "scout_slamdoll_landed" );
+			// The player may not exist on this client (never networked to us, or disconnected).
+			IGameEvent *event = m_hPlayer ? gameeventmanager->CreateEvent( "scout_slamdoll_landed" ) : NULL;
 			if ( event )
 			{
 				Vector absOrigin = GetAbsOrigin();
@@ -1718,6 +1731,16 @@ void CSpyInvisProxy::OnBind( C_BaseEntity *pBaseEntity )
 		C_TFPlayer *pOwningPlayer = ToTFPlayer( pBaseEntity->GetOwnerEntity() );
 
 		C_TFRagdoll *pRagdoll = dynamic_cast< C_TFRagdoll* >( pBaseEntity );
+		if ( !pRagdoll )
+		{
+			// check move parent and owner for cosmetics attached to the ragdoll
+			pRagdoll = dynamic_cast< C_TFRagdoll* >( pBaseEntity->GetMoveParent() );
+			if ( !pRagdoll )
+			{
+				pRagdoll = dynamic_cast< C_TFRagdoll* >( pBaseEntity->GetOwnerEntity() );
+			}
+		}
+
 		if ( pRagdoll && pRagdoll->IsCloaked() )
 		{
 			fInvis = pRagdoll->GetPercentInvisible();
@@ -2293,30 +2316,30 @@ EXPOSE_INTERFACE( CProxyBenefactorLevel, IMaterialProxy, "BenefactorLevel" IMATE
 
 //-----------------------------------------------------------------------------
 // Purpose: Used for scaling the oscilloscope on the Rescue Ranger
-// Flattens the Wave when the player has insufficent energy to rescue buildings
+// Flattens the Wave when the player has insufficient energy to rescue buildings
 // Wave has horizontal scrolling whose speed and direction can be controlled from material proxy
 //-----------------------------------------------------------------------------
-
 class CProxyBuildingRescueLevel : public CResultProxy
 {
 public:
-// Add this member (default to something safe)
-    float m_flScrollSpeed = -0.1f;
+	// Add this member (default to something safe)
+	float m_flScrollSpeed = -0.1f;
 
-    virtual bool Init( IMaterial *pMaterial, KeyValues *pKeyValues )
-    {
-        // Call base init first if needed
-        if ( !CResultProxy::Init( pMaterial, pKeyValues ) )
-            return false;
+	virtual bool Init( IMaterial *pMaterial, KeyValues *pKeyValues )
+	{
+		// Call base init first if needed
+		if ( !CResultProxy::Init( pMaterial, pKeyValues ) )
+			return false;
 
-        // pKeyValues points to the { "screenScrollRate" "#" ... } subkey
-        if ( pKeyValues )
-        {
-            m_flScrollSpeed = pKeyValues->GetFloat( "screenScrollRate", -0.1f );  // fallback if missing
-        }
+		// pKeyValues points to the { "screenScrollRate" "#" ... } subkey
+		if ( pKeyValues )
+		{
+			m_flScrollSpeed = pKeyValues->GetFloat( "screenScrollRate", -0.1f );  // fallback if missing
+		}
 
-        return true;
-    }
+		return true;
+	}
+
 	void OnBind( void *pC_BaseEntity )
 	{
 		Assert( m_pResult );
@@ -2360,7 +2383,6 @@ public:
 		MatrixBuildTranslation( temp, center.x, center.y, 0.0f );
 		MatrixMultiply( temp, mat, mat );
 
-
 		float flScrollSpeed = m_flScrollSpeed;
 
 		float scrollOffset = fmodf( gpGlobals->curtime * flScrollSpeed, 1.0f );
@@ -2380,7 +2402,7 @@ public:
 	}
 };
 
-EXPOSE_INTERFACE(CProxyBuildingRescueLevel, IMaterialProxy, "BuildingRescueLevel" IMATERIAL_PROXY_INTERFACE_VERSION);
+EXPOSE_INTERFACE( CProxyBuildingRescueLevel, IMaterialProxy, "BuildingRescueLevel" IMATERIAL_PROXY_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -3167,6 +3189,49 @@ bool CStatTrakDigitProxy::HelperOnBindGetStatTrakScore( void *pC_BaseEntity, int
 				{
 					*piScore = unScore;
 					bReturnValue = true;
+				}
+			}
+		}
+		else
+		{
+			CTFWeaponBase* pWeap = NULL;
+
+			// Check if it's an attachment for world model
+			C_TFWeaponAttachmentModel* pAttachment = dynamic_cast<C_TFWeaponAttachmentModel*>( pEntity );
+			if ( pAttachment )
+			{
+				// If we're dealing with a world model, Stat Clock will be it's child attachment
+				C_BaseEntity* pParent = pAttachment->GetMoveParent();
+				if ( pParent )
+				{
+					pWeap = dynamic_cast<CTFWeaponBase*>( pParent );
+				}
+			}
+
+			if ( pWeap )
+			{
+				CEconItemView* pItem = pWeap->GetAttributeContainer()->GetItem();
+				if ( pItem && pItem->FindAttribute( GetKillEaterAttr_Score( 0 ), &unScore ) )
+				{
+					*piScore = unScore;
+					bReturnValue = true;
+				}
+			}
+			else
+			{
+				// Are we dealing with a dropped weapon?
+				C_BaseEntity* pParent = pEntity->GetMoveParent();
+				CTFDroppedWeapon* pDroppedWeapon = dynamic_cast<CTFDroppedWeapon*>( pParent );
+
+				if ( pDroppedWeapon )
+				{
+					// We're able to extract item attributes from dropped weapons, including strange count
+					CEconItemView* pItem = pDroppedWeapon->GetItem();
+					if ( pItem && pItem->FindAttribute( GetKillEaterAttr_Score( 0 ), &unScore ) )
+					{
+						*piScore = unScore;
+						bReturnValue = true;
+					}
 				}
 			}
 		}
@@ -5887,17 +5952,6 @@ bool C_TFPlayer::IsPlayerOnSteamFriendsList( C_BasePlayer *pPlayer )
 	return false;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void C_TFPlayer::PreThink( void )
-{
-	// Update timers.
-	UpdateTimers();
-
-	// Pass through to the base class think.
-	BaseClass::PreThink();
-}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -6621,8 +6675,8 @@ bool C_TFPlayer::CreateMove( float flInputSampleTime, CUserCmd *pCmd )
 		// Re-add IN_ATTACK2 if player is Demoman with sticky launcher. This is done so they can detonate stickies while taunting.
 		if ( (nCurrentButtons & IN_ATTACK2) && IsPlayerClass( TF_CLASS_DEMOMAN ) )
 		{
-			C_TFWeaponBase *pWeapon = Weapon_OwnsThisID( TF_WEAPON_PIPEBOMBLAUNCHER );
-			if ( pWeapon )
+			C_TFWeaponBase *pPipebombLauncher = Weapon_OwnsThisID( TF_WEAPON_PIPEBOMBLAUNCHER );
+			if ( pPipebombLauncher )
 			{
 				pCmd->buttons |= IN_ATTACK2;
 			}
@@ -8720,6 +8774,96 @@ void BuildHandScaleTransformations( CBaseAnimating *pObject, CStudioHdr *hdr, Ve
 	}
 }
 
+static ConVar ff_use_fp_legs("ff_use_fp_legs", "0", FCVAR_ARCHIVE, "Displays the player's legs when in firstperson mode.");
+//-----------------------------------------------------------------------------
+// Purpose: Accessor used for determing showing our FP legs.
+//          This should display when the player is in firstperson and not showing another model already.
+//-----------------------------------------------------------------------------
+bool C_TFPlayer::ShouldDrawFirstPersonLegs()
+{
+	if ( !ff_use_fp_legs.GetBool() )
+		return false;
+
+	if ( !IsLocalPlayer() || !IsAlive() )
+		return false;
+
+	if ( !InFirstPersonView() || ShouldDrawThisPlayer() )
+		return false;
+
+	if ( IsTaunting() )
+		return false;
+
+	if ( m_PlayerClass.HasCustomModel() )
+		return false;
+
+	return true;
+}
+
+extern ConVar cl_meathook_neck_pivot_ingame_up;
+extern ConVar cl_meathook_neck_pivot_ingame_fwd;
+//-----------------------------------------------------------------------------
+// Purpose: In meathook mode, fix the bone transforms to hang the user's own
+//			avatar under the camera.
+//-----------------------------------------------------------------------------
+static void BuildFirstPersonLegsTransformations( C_TFPlayer *pPlayer, CStudioHdr *hdr, Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform, int boneMask, CBoneBitList &boneComputed )
+{
+	const studiohdr_t *pHdr = modelinfo->GetStudiomodel( pPlayer->GetModel() );
+	if ( !pHdr )
+		return;
+
+	C_TFPlayer *pLocalPlayer = C_TFPlayer::GetLocalTFPlayer();
+
+	float flOffset = 28.f;
+	{
+		if ( pLocalPlayer->IsPlayerClass( TF_CLASS_MEDIC ) || pLocalPlayer->IsPlayerClass( TF_CLASS_SPY ) || pLocalPlayer->IsPlayerClass( TF_CLASS_HEAVYWEAPONS ) )
+		{
+			flOffset -= 6.f;
+		}
+		if ( pLocalPlayer->IsPlayerClass( TF_CLASS_SOLDIER ) || pLocalPlayer->IsPlayerClass( TF_CLASS_ENGINEER ) )
+		{
+			flOffset += 2.f;
+		}
+	}
+
+	if ( flOffset != 0.0f )
+	{
+		Vector vForward, vRight;
+		AngleVectors( QAngle( 0.0f, pPlayer->EyeAngles()[ YAW ], 0.0f ), &vForward, &vRight, NULL );
+
+		Vector vShift = vForward * -flOffset;
+
+		for ( int i = 0; i < hdr->numbones(); ++i )
+		{
+			matrix3x4_t &transform = pPlayer->GetBoneForWrite( i );
+			Vector vPos;
+			MatrixGetTranslation( transform, vPos );
+			MatrixSetTranslation( vPos + vShift, transform );
+		}
+	}
+
+	// The waist clip plane takes care of the torso. Collapse the arms and head
+	// into the upper chest so hands held low don't poke below the cut.
+	int iHideBone = pPlayer->LookupBone( "bip_spine_3" );
+	if ( iHideBone != -1 )
+	{
+		Vector vCollapsePos;
+		MatrixGetTranslation( pPlayer->GetBone( iHideBone ), vCollapsePos );
+
+		CUtlVector< const mstudiobone_t * > vecChildBones;
+		AppendChildren_R( &vecChildBones, pHdr, iHideBone );
+
+		FOR_EACH_VEC( vecChildBones, i )
+		{
+			int iChildBone = pPlayer->LookupBone( vecChildBones[i]->pszName() );
+			if ( iChildBone == -1 )
+				continue;
+
+			matrix3x4_t &transform = pPlayer->GetBoneForWrite( iChildBone );
+			MatrixScaleByZero( transform );
+			MatrixSetTranslation( vCollapsePos, transform );
+		}
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -8785,6 +8929,11 @@ void C_TFPlayer::BuildTransformations( CStudioHdr *hdr, Vector *pos, Quaternion 
 	BuildHandScaleTransformations( this, hdr, pos, q, cameraTransform, boneMask, boneComputed, m_flHandScale );
 
 	BuildFirstPersonMeathookTransformations( hdr, pos, q, cameraTransform, boneMask, boneComputed, "bip_head" );
+
+	if ( ShouldDrawFirstPersonLegs() )
+	{
+		BuildFirstPersonLegsTransformations( this, hdr, pos, q, cameraTransform, boneMask, boneComputed );
+	}
 }
 
 
@@ -9232,7 +9381,7 @@ ShadowType_t C_TFPlayer::ShadowCastType( void )
 	if ( m_nRenderFX == kRenderFxRagdoll )
 		return SHADOWS_NONE;
 
-	if ( !ShouldDrawThisPlayer() || ( !ShouldDrawLocalPlayer() && ShouldDrawFirstPersonLegs() ) )
+	if ( !ShouldDrawThisPlayer() )
 	{
 		// First-person with viewmodels.
 		return SHADOWS_NONE;
@@ -9242,6 +9391,14 @@ ShadowType_t C_TFPlayer::ShadowCastType( void )
 		return SHADOWS_SIMPLE;
 
 	return SHADOWS_RENDER_TO_TEXTURE_DYNAMIC;
+}
+
+RenderGroup_t C_TFPlayer::GetRenderGroup()
+{
+	if ( ShouldDrawFirstPersonLegs() )
+		return RENDER_GROUP_LEG_MODEL;
+
+	return BaseClass::GetRenderGroup();
 }
 
 float g_flFattenAmt = 24.0;		// Roughly how far out the Heavy's minigun pokes out.
@@ -10205,6 +10362,13 @@ void C_TFPlayer::CreateBoneAttachmentsFromWearables( C_TFRagdoll *pRagdoll, bool
 		pAttachment->m_iTeamNum = pRagdoll->GetRagdollTeam();
 		pAttachment->m_nSkin = pItem->GetSkin();
 		pAttachment->AttachEntityToBone( this, -1, Vector(0,0,0), QAngle(0,0,0) );
+
+		if ( pRagdoll->IsCloaked() )
+		{
+			// cosmetics fade out with the cloaked corpse via the cloak pass, but that doesn't cover shadows
+			pAttachment->AddEffects( EF_NOSHADOW );
+			pAttachment->CreateShadow();	// recompute - Initialize() above already made one
+		}
 		
 		if ( pEconItemView )
 		{
@@ -10641,6 +10805,17 @@ bool C_TFPlayer::ShouldDrawSpyAsDisguised()
 	return false;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void C_TFPlayer::PreThink( void )
+{
+	// Update timers.
+	UpdateTimers();
+
+	// Pass through to the base class think.
+	BaseClass::PreThink();
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 

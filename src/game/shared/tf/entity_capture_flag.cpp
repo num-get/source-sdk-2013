@@ -187,6 +187,12 @@ BEGIN_DATADESC( CCaptureFlag )
 	DEFINE_KEYFIELD( m_iszTrailEffect, FIELD_STRING, "flag_trail" ),
 	DEFINE_KEYFIELD( m_iszTags, FIELD_STRING, "tags" ),
 
+	// Networked string buffers. NetProps.SetPropString needs these to know the buffer size.
+	DEFINE_AUTO_ARRAY( m_szModel, FIELD_CHARACTER ),
+	DEFINE_AUTO_ARRAY( m_szHudIcon, FIELD_CHARACTER ),
+	DEFINE_AUTO_ARRAY( m_szPaperEffect, FIELD_CHARACTER ),
+	DEFINE_AUTO_ARRAY( m_szTrailEffect, FIELD_CHARACTER ),
+
 	// Inputs.
 	DEFINE_INPUTFUNC( FIELD_VOID, "Enable", InputEnable ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "Disable", InputDisable ),
@@ -212,6 +218,8 @@ BEGIN_DATADESC( CCaptureFlag )
 	DEFINE_OUTPUT( m_OnCapTeam1, "OnCapTeam1" ),
 	DEFINE_OUTPUT( m_OnCapTeam2, "OnCapTeam2" ),
 	DEFINE_OUTPUT( m_OnTouchSameTeam, "OnTouchSameTeam" ),
+	DEFINE_OUTPUT( m_outputOnDropTeam1, "OnDropTeam1" ),
+	DEFINE_OUTPUT( m_outputOnDropTeam2, "OnDropTeam2" ),
 #endif
 
 END_DATADESC();
@@ -573,13 +581,6 @@ bool CCaptureFlag::ShouldHideGlowEffect( void )
 			// In non-CTF control the flag changes to the team that's carrying it
 			bIsHiddenTeam = ( pLocalPlayer->GetTeamNumber() != TEAM_SPECTATOR && pLocalPlayer->GetTeamNumber() != GetTeamNumber() );
 		}
-
-		if ( pLocalPlayer->m_Shared.IsFullyInvisible() )
-		{
-			C_TFPlayer *pOwner = ToTFPlayer( m_hPrevOwner );
-			if ( pOwner && pOwner != pLocalPlayer )
-				return true;
-		}
 	}
 
 	bool bHide = IsStolen() && bIsHiddenTeam;
@@ -611,6 +612,7 @@ void CCaptureFlag::Spawn( void )
 
 	// Set the flag solid and the size for touching.
 	SetSolid( SOLID_BBOX );
+
 	SetSolidFlags( FSOLID_NOT_SOLID | FSOLID_TRIGGER );
 	SetSize( vec3_origin, vec3_origin );
 
@@ -2110,6 +2112,18 @@ void CCaptureFlag::Drop( CTFPlayer *pPlayer, bool bVisible,  bool bThrown /*= fa
 	m_outputOnDrop.FireOutput( this, this );
 	m_outputOnDrop1.FireOutput( pPlayer, this );
 
+	switch ( pPlayer->GetTeamNumber() )
+	{
+	case TF_TEAM_RED:
+		m_outputOnDropTeam1.FireOutput( this, this );
+		break;
+	case TF_TEAM_BLUE:
+		m_outputOnDropTeam2.FireOutput( this, this );
+		break;
+	default:
+		break;
+	}
+
 	if ( !TFGameRules()->IsMannVsMachineMode() || ( GetMaxReturnTime() < 600 ) )
 	{
 		CreateReturnIcon();
@@ -2600,20 +2614,6 @@ void CCaptureFlag::Simulate( void )
 	BaseClass::Simulate();
 
 	ManageTrailEffects();
-
-	C_TFPlayer *pLocalPlayer = C_TFPlayer::GetLocalTFPlayer();
-	if ( m_hPrevOwner && m_hPrevOwner->IsPlayer() && pLocalPlayer && pLocalPlayer->m_Shared.IsFullyInvisible() && !IsEffectActive( EF_NODRAW ) )
-	{
-		C_TFPlayer *pTFOwner = ToTFPlayer( m_hPrevOwner );
-		if ( pTFOwner && pTFOwner != pLocalPlayer )
-		{
-			AddEffects( EF_NODRAW );
-		}
-	}
-	else if ( IsEffectActive( EF_NODRAW ) && ( IsStolen() || IsDropped() ) )
-	{
-		RemoveEffects( EF_NODRAW );
-	}
 }
 
 void CCaptureFlag::ManageTrailEffects( void )
