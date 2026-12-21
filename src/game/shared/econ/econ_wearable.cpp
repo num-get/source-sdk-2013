@@ -465,12 +465,6 @@ RenderGroup_t CEconWearable::GetRenderGroup()
 	if ( IsViewModelWearable() )
 		return RENDER_GROUP_VIEW_MODEL_TRANSLUCENT;
 
-#ifdef TF_CLIENT_DLL
-	CBasePlayer *pPlayerOwner = ToBasePlayer( GetOwnerEntity() );
-	if ( pPlayerOwner && pPlayerOwner->ShouldDrawFirstPersonLegs() )
-		return RENDER_GROUP_LEG_MODEL;
-#endif
-
 	return BaseClass::GetRenderGroup();
 }
 
