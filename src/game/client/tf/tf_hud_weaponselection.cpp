@@ -746,6 +746,9 @@ void CHudWeaponSelection::DrawSelection( C_BaseCombatWeapon *pSelectedWeapon )
 	// iterate over all the weapon slots
 	for ( int i = 0; i < m_iMaxSlots; i++ )
 	{
+		if ( !m_pModelPanels[i]->IsVisible() && ff_hud_bucket_icon.GetBool() )
+			return;
+
 		int xpos, ypos;
 		m_pModelPanels[i]->GetPos( xpos, ypos );
 		

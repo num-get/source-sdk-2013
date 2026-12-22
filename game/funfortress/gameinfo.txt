@@ -5,7 +5,7 @@
 	nomodels				1
 	nohimodel 				1
 	nocrosshair				0
-	gamelogo				0	//set this to 1 when using the -classic launch option
+	gamelogo				0	//set this to 1 when using the -nonewmenu launch option
 	hidden_maps
 	{
 		"test_speakers"		1
