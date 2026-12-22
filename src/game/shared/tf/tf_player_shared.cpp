@@ -10984,9 +10984,13 @@ float CTFPlayer::TeamFortress_CalculateMaxSpeed( bool bIgnoreSpecialAbility /*= 
 
 	bool bAllowSlowing = m_Shared.InCond( TF_COND_HALLOWEEN_BOMB_HEAD ) ? false : true;
 
-	if ( playerclass == TF_CLASS_SPY && maxfbspeed == 320.f && !ff_spy_gun_mettle.GetBool() )
+	if ( playerclass == TF_CLASS_SPY && !ff_spy_gun_mettle.GetBool() )
 	{
-		maxfbspeed -= 20.f;
+		const int iSpeed = RoundFloatToInt( maxfbspeed );
+		if ( iSpeed == 320 )
+		{
+			maxfbspeed -= 20.f;
+		}
 	}
 
 	if ( m_Shared.InCond( TF_COND_DISGUISED_AS_DISPENSER ) && !m_Shared.IsStealthed() )

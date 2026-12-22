@@ -43,6 +43,7 @@ public:
 	void	DoAnimationEvent( PlayerAnimEvent_t event, int nData = 0 );
 	virtual void CheckStunAnimation();
 	virtual Activity CalcMainActivity();
+	virtual void ComputePoseParam_AimPitch( CStudioHdr *pStudioHdr );
 	virtual void ComputePoseParam_AimYaw( CStudioHdr *pStudioHdr );
 
 	void CheckPasstimeThrowAnimation();

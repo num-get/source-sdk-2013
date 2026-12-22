@@ -8775,7 +8775,7 @@ void BuildHandScaleTransformations( CBaseAnimating *pObject, CStudioHdr *hdr, Ve
 }
 
 static ConVar ff_use_fp_legs("ff_use_fp_legs", "0", FCVAR_ARCHIVE, "Displays the player's legs when in firstperson mode.");
-static ConVar ff_use_fp_legs_offset("ff_use_fp_legs_offset", "32", FCVAR_ARCHIVE );
+static ConVar ff_use_fp_legs_offset("ff_use_fp_legs_offset", "24", FCVAR_ARCHIVE, "", true, 0.f, true, 96.f );
 //-----------------------------------------------------------------------------
 // Purpose: Accessor used for determing showing our FP legs.
 //          This should display when the player is in firstperson and not showing another model already.
@@ -8801,8 +8801,7 @@ bool C_TFPlayer::ShouldDrawFirstPersonLegs()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: In meathook mode, fix the bone transforms to hang the user's own
-//			avatar under the camera.
+// Purpose: Hide the arms and head and move the body behind the camera
 //-----------------------------------------------------------------------------
 static void BuildFirstPersonLegsTransformations( C_TFPlayer *pPlayer, CStudioHdr *hdr )
 {
@@ -8828,9 +8827,17 @@ static void BuildFirstPersonLegsTransformations( C_TFPlayer *pPlayer, CStudioHdr
 		}
 	}
 
-	// The waist clip plane takes care of the torso. Collapse the arms and head
-	// into the upper chest so hands held low don't poke below the cut.
 	int iHideBone = pPlayer->LookupBone( "bip_spine_3" );
+	if ( MainViewAngles().x < 0.0f || pPlayer->m_Shared.InCond( TF_COND_GRAPPLINGHOOK_LATCHED ) )
+	{
+		iHideBone = pPlayer->LookupBone( "bip_pelvis" );
+		if ( iHideBone != -1 )
+		{
+			matrix3x4_t  &transform = pPlayer->GetBoneForWrite( iHideBone );
+			MatrixScaleByZero ( transform );
+		}
+	}
+
 	if ( iHideBone != -1 )
 	{
 		Vector vCollapsePos;

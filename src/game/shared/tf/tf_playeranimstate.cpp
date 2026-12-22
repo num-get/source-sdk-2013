@@ -762,6 +762,33 @@ Activity CTFPlayerAnimState::CalcMainActivity()
 	return BaseClass::CalcMainActivity();
 }
 
+#ifdef CLIENT_DLL
+static ConVar ff_use_fp_legs_pitch( "ff_use_fp_legs_pitch", "90", FCVAR_ARCHIVE, "", true, 0.f, true, 90.f );
+#endif
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CTFPlayerAnimState::ComputePoseParam_AimPitch( CStudioHdr *pStudioHdr )
+{
+	// Get the view pitch.
+	float flAimPitch = m_flEyePitch;
+#ifdef CLIENT_DLL
+	CTFPlayer *pTFPlayer = GetTFPlayer();
+	if ( pTFPlayer == C_BasePlayer::GetLocalPlayer() && pTFPlayer->ShouldDrawFirstPersonLegs() && ff_use_fp_legs_pitch.GetFloat() > 0.f )
+	{
+		flAimPitch = -ff_use_fp_legs_pitch.GetFloat();
+		if ( pTFPlayer->IsPlayerClass( TF_CLASS_SOLDIER ) && flAimPitch < -30.f )
+		{
+			flAimPitch = -30.f;
+		}
+	}
+#endif
+
+	// Set the aim pitch pose parameter and save.
+	GetBasePlayer()->SetPoseParameter( pStudioHdr, m_PoseParameterData.m_iAimPitch, -flAimPitch );
+	m_DebugAnimData.m_flAimPitch = flAimPitch;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
