@@ -60,7 +60,10 @@ struct static_attrib_t
 	{
 		iDefIndex = 0;
 		m_value.asBlobPointer = NULL;
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 		bShouldDelete = false;
+		bShouldRestore = false;
+#endif
 	}
 
 	~static_attrib_t()
@@ -71,12 +74,18 @@ struct static_attrib_t
 	{
 		iDefIndex = rhs.iDefIndex;
 		m_value = rhs.m_value;
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 		bShouldDelete = false;
+		bShouldRestore = false;
+#endif
 	}
 
 	attrib_definition_index_t	iDefIndex;
 	attribute_data_union_t m_value;
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	bool bShouldDelete;
+	bool bShouldRestore;
+#endif
 
 	// Parses a single subsection from a multi-line attribute block that looks like:
 	//
@@ -962,6 +971,13 @@ struct poseparamtable_t
 class CEconStyleInfo
 {
 public:
+	// A bodygroup set to an explicit submodel index while this style is active.
+	struct ForcedBodygroup_t
+	{
+		CUtlString m_strName;
+		int m_iValue;
+	};
+
 	CEconStyleInfo()
 	{
 		for ( int i = 0; i < TEAM_VISUAL_SECTIONS; i++ )
@@ -974,6 +990,7 @@ public:
 		m_pszBasePlayerModel = NULL;
 		m_bIsSelectable = true;
 		m_bUseSmokeParticleEffect = true;
+		m_bUseCoinParticleEffect = true;
 		m_pszInventoryImage = NULL;
 
 		m_pszBodygroupName = NULL;
@@ -1010,8 +1027,10 @@ public:
 	const char *GetName() const { return m_pszName; }
 	const char *GetBasePlayerDisplayModel() const { return m_pszBasePlayerModel; }
 	const CUtlVector<CUtlString>& GetAdditionalHideBodygroups() const { return m_vecAdditionalHideBodygroups; }
+	const CUtlVector<ForcedBodygroup_t>& GetAdditionalForcedBodygroups() const { return m_vecAdditionalForcedBodygroups; }
 	bool IsSelectable() const { return m_bIsSelectable; }
 	bool UseSmokeParticleEffect() const { return m_bUseSmokeParticleEffect; }
+	bool UseCoinParticleEffect() const { return m_bUseCoinParticleEffect; }
 	const char *GetInventoryImage() const { return m_pszInventoryImage; }
 
 	const char *GetBodygroupName() const { return m_pszBodygroupName; }
@@ -1030,11 +1049,13 @@ protected:
 	bool m_bIsSelectable;
 	const char *m_pszInventoryImage;
 	bool m_bUseSmokeParticleEffect;
+	bool m_bUseCoinParticleEffect;
 
 	const char *m_pszBodygroupName;
 	int m_iBodygroupSubmodelIndex;
 
 	CUtlVector<CUtlString> m_vecAdditionalHideBodygroups;
+	CUtlVector<ForcedBodygroup_t> m_vecAdditionalForcedBodygroups;
 
 private:
 
@@ -1283,7 +1304,9 @@ public:
 	bool		IsImported( void ) const			{ return m_bImported; }
 	bool		IsAllowedInMatch( void ) const		{ return m_bAllowedInThisMatch; }
 	bool		IsBaseItem( void ) const			{ return m_bBaseItem; }
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	bool		IsModItem(void) const				{ return m_bModItem; }
+#endif
 	bool		IsBundle( void ) const				{ return m_BundleInfo != NULL; }
 	bool		HasProperName( void ) const			{ return m_bProperName; }
 	const char	*GetClassToken( void ) const		{ return m_pszClassToken; }
@@ -1365,7 +1388,9 @@ public:
 	const CEconItemDefinition	*GetOwningPackBundle() const	{ return m_pOwningPackBundle; }
 	const char	*GetDatabaseAuditTableName( void ) const		{ return m_pszDatabaseAuditTable; }
 
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	bool		IsUsingViewmodels() const { return m_bUseViewmodels; }
+#endif
 
 	void SetIsPackItem( bool bIsPackItem ) { m_bIsPackItem = bIsPackItem; }
 
@@ -1562,7 +1587,9 @@ private:
 	// This is a weapon that sits in a wearable slot (Action)
 	bool			m_bActAsWeapon;
 
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	bool			m_bUseViewmodels;
+#endif
 
 	// Is this Item a tool
 	bool			m_bIsTool;
@@ -1608,7 +1635,9 @@ private:
 	bool			m_bHidden;
 	bool			m_bShouldShowInArmory;
 	bool			m_bBaseItem;
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	bool			m_bModItem;
+#endif
 	bool			m_bImported;
 
 	// A pack bundle is a bundle that contains items that are not for sale individually
@@ -2619,9 +2648,10 @@ public:
 	typedef CUtlMap<int, CEconItemDefinition*, int>	BaseItemDefinitionMap_t;
 	const BaseItemDefinitionMap_t &GetBaseItemDefinitionMap() const { return m_mapBaseItems; }
 
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	typedef CUtlMap<int, CEconItemDefinition*, int>	ModItemDefinitionMap_t;
 	const ModItemDefinitionMap_t& GetModItemDefinitionMap() const { return m_mapModItems; }
-
+#endif
 	typedef CUtlDict<CEconLootListDefinition *>	LootListDefinitionMap_t;
 	const LootListDefinitionMap_t &GetLootLists() const { return m_dictLootLists; }
 
@@ -2661,6 +2691,9 @@ public:
 	typedef CUtlMap< uint32, const CEconItemDefinition* > PaintKitItemDefinitionMap_t;
 	const CEconItemDefinition *GetPaintKitItemDefinition( uint32 unPaintKitDefIndex ) const;
 	const CEconItemCollectionDefinition *GetPaintKitCollectionFromItem( const IEconItemInterface *pItem, uint32 *pUnPaintKitDefIndex = NULL ) const;
+
+	typedef CUtlMap< attrib_value_t, const CEconItemDefinition* > PaintCanItemDefinitionMap_t;
+	const CEconItemDefinition *GetPaintCanItemDefinition( attrib_value_t unPaintRGB ) const;
 	
 
 #if defined(CLIENT_DLL) || defined(GAME_DLL)
@@ -2923,6 +2956,9 @@ private:
 	// Contains the list of item definitions read in from all data files.
 	ItemDefinitionMap_t									m_mapItems;
 
+	// Contains a mapping from definition name to item definition
+	CUtlDict<CEconItemDefinition*>						m_mapItemsName;
+
 	CUtlMap<int, CQuestObjectiveDefinition*, int >		m_mapQuestObjectives;
 
 	// A sorted version of the same map, for instances where we really want sorted data
@@ -2934,12 +2970,16 @@ private:
 	// List of all paintkit tool item definitions
 	PaintKitItemDefinitionMap_t							m_mapPaintKitTools;
 
+	// List of all paint can tool item definitions, keyed by their paint color
+	PaintCanItemDefinitionMap_t							m_mapPaintCanTools;
+
 	// List of all base items, is a sublist of mapItems
 	BaseItemDefinitionMap_t								m_mapBaseItems;
 
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
 	// Part of the mod... by BetaM
 	ModItemDefinitionMap_t								m_mapModItems;
-
+#endif
 #if defined(CLIENT_DLL) || defined(GAME_DLL)
 	// What is the default item definition we'll return in the client code if we can't find the correct one?
 	CEconItemDefinition								   *m_pDefaultItemDefinition;
@@ -2947,6 +2987,12 @@ private:
 
 	// Contains the list of attribute definitions read in from all data files.
 	CUtlMap<int, CEconItemAttributeDefinition, int >	m_mapAttributes;
+
+	// Case-insensitive lookup of attribute definition name -> index into m_mapAttributes.
+	CUtlDict< int >										m_dictAttributesByName;
+
+	// Flat lookup of attribute definition index -> definition, pointing into m_mapAttributes. NULL for unused indices.
+	CUtlVector< CEconItemAttributeDefinition * >		m_vecAttributesByIndex;
 
 	// Contains the list of item recipes read in from all data files.
 	RecipeDefinitionMap_t								m_mapRecipes;
@@ -3044,14 +3090,16 @@ template < class T >
 class CSchemaFieldHandle
 {
 public:
+	// Resolved lazily on first use -- these are frequently static/global, and may be constructed before the schema
+	// itself.  The schema's reset count is always non-zero once constructed, so generation 0 forces a lookup.
 	explicit CSchemaFieldHandle( const char *szName )
 		: m_szName( szName )
-	{
-		m_pRef = GetTypedRef();
-		m_unSchemaGeneration = GEconItemSchema().GetResetCount();
+		, m_pRef( NULL )
+		, m_unSchemaGeneration( 0 )
 #if _DEBUG
-		m_unVersion_Debug = GEconItemSchema().GetVersion();
+		, m_unVersion_Debug( 0 )
 #endif
+	{
 	}
 
 	operator const T *( void ) const
@@ -3197,5 +3245,28 @@ bool ItemHasUnusualAttribute( const IEconItemInterface *pItem, const CEconItemAt
 bool IsPaintKitTool( const CEconItemDefinition *pItemDef );
 bool CheckValveSignature(const void *data, uint32 nDataSize, const void *signature, uint32 nSignatureSize);
 bool TF_CheckSignature(const char* fileName, const char *pathID, CUtlBuffer& bufRawData);
+
+// The function will determine whether the date and time falls within DST or not.
+// The timestamp returned will thus be the input converted to PST or PDT as required.
+RTime32 RTime32FromPacificTimeFmtString( const char *pchFmt, const char *pchDate );
+
+// The passed in string should be one of the formats: "YYYY-MM-DD", "YYYY-MM-DD hh:mm",
+// "YYYY-MM-DD hh:mm:ss" with optional AM/PM if hour is included i.e. "YYYY-MM-DD hh:mm PM".
+// If PDT or PST is not added as a suffix to the string (e.g. "YYYY-MM-DD hh:mm PDT")
+// then the function will determine whether the date and time falls within DST or not.
+// The timestamp returned will thus be the input converted to PST or PDT as required.
+FORCEINLINE RTime32 RTime32FromPacificTimeString( const char *pchDate ) { return RTime32FromPacificTimeFmtString( nullptr, pchDate ); }
+
+// Falls back to RTime32FromString if it fails (or if we're on the GC)
+FORCEINLINE RTime32 RTime32FromPacificTimeStringWithFallback( const char *pchDate )
+{
+	RTime32 rtVal = RTime32FromPacificTimeString( pchDate );
+	if ( rtVal != k_RTime32Nil )
+		return rtVal;
+	return CRTime::RTime32FromString( pchDate );
+
+}
+
+RTime32 RTime32FromNumberOrPacificTimeString( const char *pszKey, RTime32 rtDefault = 0 );
 
 #endif //ECONITEMSCHEMA_H

@@ -364,7 +364,9 @@ void CHudWeaponSelection::Init()
 void CHudWeaponSelection::LevelInit()
 {
 	CHudElement::LevelInit();
-	
+
+	m_hSelectedWeapon = NULL;
+
 	m_iMaxSlots = clamp( m_iMaxSlots, 0, MAX_WEAPON_SLOTS );
 
 	for ( int i = 0; i < MAX_WEAPON_SLOTS; i++ )
@@ -382,6 +384,8 @@ void CHudWeaponSelection::LevelShutdown( void )
 	CHudElement::LevelShutdown();
 
 	// Clear out our weaponry on level change
+	m_hSelectedWeapon = NULL;
+
 	for ( int i = 0; i < MAX_WEAPON_SLOTS; i++ )
 	{
 		if ( m_pModelPanels[i] )
@@ -742,6 +746,9 @@ void CHudWeaponSelection::DrawSelection( C_BaseCombatWeapon *pSelectedWeapon )
 	// iterate over all the weapon slots
 	for ( int i = 0; i < m_iMaxSlots; i++ )
 	{
+		if ( !m_pModelPanels[i]->IsVisible() && ff_hud_bucket_icon.GetBool() )
+			return;
+
 		int xpos, ypos;
 		m_pModelPanels[i]->GetPos( xpos, ypos );
 		
@@ -1216,7 +1223,19 @@ C_BaseCombatWeapon *CHudWeaponSelection::GetSelectedWeapon( void )
 	}
 	else
 	{
-		return m_hSelectedWeapon;
+		// The handle can outlive the weapon (class change, level change)
+		// Only trust if it's still a weapon owned by the local player
+		C_BaseCombatWeapon *pWeapon = m_hSelectedWeapon.Get();
+		if ( pWeapon )
+		{
+			C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
+			if ( !pLocalPlayer || !pWeapon->IsBaseCombatWeapon() || ( pWeapon->GetOwner() != pLocalPlayer ) )
+			{
+				m_hSelectedWeapon = NULL;
+				return NULL;
+			}
+		}
+		return pWeapon;
 	}
 }
 
@@ -1226,6 +1245,8 @@ void CHudWeaponSelection::FireGameEvent( IGameEvent *event )
 
 	if ( Q_strcmp(type, "localplayer_changeclass") == 0 )
 	{
+		m_hSelectedWeapon = NULL;
+
 		for ( int i = 0; i < MAX_WEAPON_SLOTS; i++ )
 		{
 			if ( m_pModelPanels[i] )

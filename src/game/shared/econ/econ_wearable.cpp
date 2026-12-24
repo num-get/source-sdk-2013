@@ -353,10 +353,11 @@ CTFWearableItem::CTFWearableItem()
 //-----------------------------------------------------------------------------
 ShadowType_t CEconWearable::ShadowCastType()
 {
-	CBasePlayer *pOwner = ToBasePlayer( GetOwnerEntity() );
-	if ( pOwner && !pOwner->ShouldDrawLocalPlayer() && pOwner->ShouldDrawFirstPersonLegs() )
+#ifdef TF_CLIENT_DLL
+	CBasePlayer *pPlayerOwner = ToBasePlayer( GetOwnerEntity() );
+	if ( pPlayerOwner && !IsViewModelWearable() && pPlayerOwner->ShouldDrawFirstPersonLegs() )
 		return SHADOWS_NONE;
-
+#endif
 	if ( ShouldDraw() )
 	{
 		return SHADOWS_RENDER_TO_TEXTURE_DYNAMIC;
@@ -382,20 +383,21 @@ bool CEconWearable::ShouldDraw( void )
 	if ( bUseViewModel )
 	{
 		// VM mode.
+#ifdef TF_CLIENT_DLL
+		if ( !IsViewModelWearable() && !pPlayerOwner->ShouldDrawFirstPersonLegs() )
+#else
 		if ( !IsViewModelWearable() )
+#endif
 		{
 			return false;
 		}
 	}
 	else
 	{
-		if ( pPlayerOwner->ShouldDrawLocalPlayer() || !pPlayerOwner->ShouldDrawFirstPersonLegs() )
+		// Non-viewmodel mode.
+		if ( IsViewModelWearable() )
 		{
-			// Non-viewmodel mode.
-			if ( IsViewModelWearable() )
-			{
-				return false;
-			}
+			return false;
 		}
 	}
 
