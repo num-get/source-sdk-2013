@@ -445,12 +445,20 @@ GameItemDefinition_t *CEconItemView::GetStaticData( void ) const
 //-----------------------------------------------------------------------------
 int32 CEconItemView::GetQuality() const
 {
-	return GetSOCData()
+#if defined( TF_DLL ) || defined( TF_CLIENT_DLL )
+	return GetOrigin() == kEconItemOrigin_Max
 		 ? GetItemQuality()
+		 : GetSOCData()
+#else
+	return GetSOCData()
+#endif
+		 ? GetSOCData()->GetQuality()
 #ifdef TF_CLIENT_DLL
 		 : GetFlags() & kEconItemFlagClient_StoreItem
 		 ? AE_UNIQUE
 #endif
+		 : GetOrigin() != kEconItemOrigin_Invalid
+		 ? GetItemQuality()
 		 : AE_NORMAL;
 }
 
@@ -1704,11 +1712,14 @@ void CAttributeList::IterateAttributes( class IEconItemAttributeIterator *pItera
 		const ISchemaAttributeType *pAttrType = pAttrDef->GetAttributeType();
 		Assert( pAttrType );
 		Assert( pAttrType->BSupportsGameplayModificationAndNetworking() );
+		if ( !pAttrType || !pAttrType->BSupportsGameplayModificationAndNetworking() )
+			continue;
 
 		// We know (and assert) that we only need 32 bits of data to store this attribute
 		// data. We don't know anything about the type but we'll let the type handle it
 		// below.
 		attribute_data_union_t value;
+		value.asBlobPointer = NULL;
 		value.asFloat = pAttrInst->m_flValue;
 
 		if ( !pAttrType->OnIterateAttributeValue( pIterator, pAttrDef, value ) )
@@ -1879,7 +1890,8 @@ const CEconItemAttribute *CAttributeList::GetAttributeByName( const char *pszAtt
 	int iAttributes = m_Attributes.Count();
 	for ( int i = 0; i < iAttributes; i++ )
 	{
-		if ( m_Attributes[i].GetStaticData()->GetDefinitionIndex() == pDef->GetDefinitionIndex() )
+		const CEconItemAttributeDefinition *pData = m_Attributes[i].GetStaticData();
+		if ( pData && pData->GetDefinitionIndex() == pDef->GetDefinitionIndex() )
 			return &m_Attributes[i];
 	}
 

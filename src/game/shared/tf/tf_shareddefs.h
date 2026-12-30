@@ -1265,6 +1265,7 @@ enum ETFDmgCustom
 	TF_DMG_CUSTOM_KRAMPUS_MELEE,
 	TF_DMG_CUSTOM_KRAMPUS_RANGED,
 	TF_DMG_CUSTOM_TAUNTATK_TRICKSHOT,
+	TF_DMG_CUSTOM_NUTCRACKER,
 	//
 	// INSERT NEW ITEMS HERE TO AVOID BREAKING DEMOS
 	//
@@ -2625,6 +2626,7 @@ extern helltower_vo_t g_pszHelltowerAnnouncerLines[];
 // flags to ignore certain check in CanAttack function
 #define TF_CAN_ATTACK_FLAG_NONE				0
 #define TF_CAN_ATTACK_FLAG_GRAPPLINGHOOK	0x01
+#define TF_CAN_ATTACK_FLAG_PIPEBOMBLAUNCHER	0x02
 
 struct PlayerHistoryInfo_t
 {

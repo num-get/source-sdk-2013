@@ -199,7 +199,7 @@ ConVar tf_damage_multiplier_blue( "tf_damage_multiplier_blue", "1.0", FCVAR_CHEA
 ConVar tf_damage_multiplier_red( "tf_damage_multiplier_red", "1.0", FCVAR_CHEAT, "All incoming damage to a red player is multiplied by this value" );
 
 
-ConVar tf_max_voice_speak_delay( "tf_max_voice_speak_delay", "1.5", FCVAR_NOTIFY, "Max time after a voice command until player can do another one" );
+ConVar tf_max_voice_speak_delay( "tf_max_voice_speak_delay", "1.5", FCVAR_NONE, "Max time after a voice command until player can do another one" );
 
 ConVar tf_allow_player_use( "tf_allow_player_use", "0", FCVAR_NOTIFY, "Allow players to execute +use while playing." );
 
@@ -296,6 +296,10 @@ extern ConVar tf_rocketpack_impact_push_max;
 extern ConVar ff_old_healonkill;
 extern ConVar ff_disable_dropped_weapon;
 extern ConVar ff_disable_falldamage_scream;
+extern ConVar ff_disable_minigun_flinch_immunity;
+extern ConVar ff_allow_taunt_huntsman_duel;
+extern ConVar ff_building_gun_mettle;
+extern ConVar ff_medic_tough_break;
 
 #if defined( _DEBUG ) || defined( STAGING_ONLY )
 extern ConVar mp_developer;
@@ -1808,7 +1812,7 @@ void CTFPlayer::RegenThink( void )
 
 		// If you are healing a hurt patient, increase your base regen
 		CTFPlayer *pPatient = ToTFPlayer( MedicGetHealTarget() );
-		if ( pPatient && pPatient->GetHealth() < pPatient->GetMaxHealth() )
+		if ( pPatient && pPatient->GetHealth() < pPatient->GetMaxHealth() && ff_medic_tough_break.GetBool() )
 		{
 			// Double regen amount
 			flRegenAmt += TF_REGEN_AMOUNT;
@@ -5102,7 +5106,7 @@ bool CTFPlayer::AddToSpyKnife( float value, bool force )
 
 	int iMode = 0;
 	CALL_ATTRIB_HOOK_INT_ON_OTHER ( pWpn, iMode, freeze_backstab_victim )
-	if ( iMode > 1 )
+	if ( iMode == 2 )
 		return false;
 
 	return pWpn->DecreaseRegenerationTime( value, force );
@@ -7208,7 +7212,7 @@ bool CTFPlayer::ShouldRunRateLimitedVoiceCommand( const CCommand &args )
 	return ShouldRunRateLimitedVoiceCommand( args[0] );
 }
 
-ConVar ff_voice_command_rate_limit( "ff_voice_command_rate_limit", "0.3", FCVAR_NOTIFY, "", true, 0.05f, true, 0.3f );
+ConVar ff_voice_command_rate_limit( "ff_voice_command_rate_limit", "0.3", FCVAR_NONE, "", true, 0.1f, true, 0.3f );
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -8286,22 +8290,63 @@ float CTFPlayer::GetObjectBuildSpeedMultiplier( int iObjectType, bool bIsRedeplo
 {
 	float flBuildRate = 1.f; // need a base value for mult
 
-	switch( iObjectType )
+	bool bMiniSentry = false;
+	bool bNewMiniSentry = true;
+	CEconEntity *pRobotArm = dynamic_cast<CEconEntity *>( Weapon_OwnsThisID( TF_WEAPON_WRENCH ) );
+	CALL_ATTRIB_HOOK_INT_ON_OTHER ( pRobotArm, bMiniSentry, wrench_builds_minisentry );
+	CALL_ATTRIB_HOOK_INT_ON_OTHER ( pRobotArm, bNewMiniSentry, obsolete );
+
+	if ( !ff_building_gun_mettle.GetBool() )
 	{
-	case OBJ_SENTRYGUN:
-		CALL_ATTRIB_HOOK_FLOAT( flBuildRate, sentry_build_rate_multiplier );
-		flBuildRate += bIsRedeploy ? 2.0 : 0.0f;
-		break;
+		switch( iObjectType )
+		{
+		case OBJ_SENTRYGUN:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, sentry_build_rate_multiplier );
+			if ( bMiniSentry && !bNewMiniSentry )
+			{
+				flBuildRate *= 4.f;
+			}
+			break;
 
-	case OBJ_TELEPORTER:
-		CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
-		flBuildRate += bIsRedeploy ? 3.0 : 0.0f;
-		break;
+		case OBJ_TELEPORTER:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
+			break;
 
-	case OBJ_DISPENSER:
-		CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
-		flBuildRate += bIsRedeploy ? 3.0 : 0.0f;
-		break;
+		case OBJ_DISPENSER:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
+			break;
+		}
+
+		if ( bIsRedeploy )
+		{
+			flBuildRate *= 2.f;
+		}
+
+		flBuildRate += 1.f;
+	}
+	else
+	{
+		switch( iObjectType )
+		{
+		case OBJ_SENTRYGUN:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, sentry_build_rate_multiplier );
+			flBuildRate += bIsRedeploy ? 2.0 : 0.0f;
+			if ( bMiniSentry && !bNewMiniSentry )
+			{
+				flBuildRate += bIsRedeploy ? 5.0 : 3.0f;
+			}
+			break;
+
+		case OBJ_TELEPORTER:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
+			flBuildRate += bIsRedeploy ? 3.0 : 0.0f;
+			break;
+
+		case OBJ_DISPENSER:
+			CALL_ATTRIB_HOOK_FLOAT( flBuildRate, teleporter_build_rate_multiplier );
+			flBuildRate += bIsRedeploy ? 3.0 : 0.0f;
+			break;
+		}
 	}
 
 	return flBuildRate - 1.0f; // sub out the initial 1 so the final result is added
@@ -9163,7 +9208,7 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		if ( pBoneSaw->GetBonesawType() == BONESAW_UBER_SAVEDONDEATH )
 		{
 			float flPreserveUber = 0;
-			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pWeapon, flPreserveUber, ubercharge_preserved_on_spawn_max );
+			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pBoneSaw, flPreserveUber, ubercharge_preserved_on_spawn_max );
 			if ( flPreserveUber > 0 )
 			{
 				// Spawn their spleen
@@ -9271,7 +9316,15 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		if ( pTrigger )
 		{
 			bAllowDamage = true;
-			info.SetDamageCustom( TF_DMG_CUSTOM_TRIGGER_HURT );
+
+			if ( FStrEq( "pd_nutcracker", STRING( gpGlobals->mapname ) ) && FStrEq( "Trigger_Mouth_Hurt", STRING( pTrigger->GetEntityName() ) ) )
+			{
+				info.SetDamageCustom( TF_DMG_CUSTOM_NUTCRACKER );
+			}
+			else
+			{
+				info.SetDamageCustom( TF_DMG_CUSTOM_TRIGGER_HURT );
+			}
 		}
 		else
 		{
@@ -9660,7 +9713,7 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 				float flDistSqr = ( pTFAttacker->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr();
 				if ( flDistSqr > 750 * 750 )
 				{
-					bFlinch = false;
+					bFlinch = ff_disable_minigun_flinch_immunity.GetBool();
 				}
 			}
 		}
@@ -9723,7 +9776,7 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		}
 	}
 	
-	if ( IsPlayerClass( TF_CLASS_SPY ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_TELEFRAG ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) )
+	if ( IsPlayerClass( TF_CLASS_SPY ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_TELEFRAG ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) && ( inputInfo.GetDamageCustom() != TF_DMG_CUSTOM_NUTCRACKER ) )
 	{
 		// Trigger feign death if the player has it prepped...
 		if ( m_Shared.IsFeignDeathReady() )
@@ -9790,13 +9843,13 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 			{
 				flInverseRageGainScale = 12.f;
 			}
-			else if ( iMode == 1 )
+			else if ( iMode == 2 )
 			{
-				flInverseRageGainScale = 3.f;
+				flInverseRageGainScale = 2.25f;
 			}
 			else
 			{
-				flInverseRageGainScale = 2.25f;
+				flInverseRageGainScale = 3.f;
 			}
 			HandleRageGain( pTFAttacker, kRageBuffFlag_OnBurnDamageDealt, info.GetDamage() * flRageScale, flInverseRageGainScale );
 		}
@@ -10162,20 +10215,20 @@ bool CTFPlayer::CheckBlockBackstab( CTFPlayer *pTFAttacker )
 				// Unequip.
 				CTFWearable *pItem = dynamic_cast<CTFWearable *>( pEntity );
 				pItem->Break();
-				if ( iBackStabShield == 1 )
+				if ( iBackStabShield == 2 )
+				{
+					pItem->RemoveFrom( this );
+				}
+				else
 				{
 					pItem->AddEffects( EF_NODRAW );
 
 					// reset the charge.
 					m_Shared.SetItemChargeMeter( LOADOUT_POSITION_SECONDARY, 0.f );
 				}
-				else
-				{
-					pItem->RemoveFrom( this );
-				}
 			}
 
-			if ( iBackStabShield > 1 )
+			if ( iBackStabShield == 2 )
 			{
 				UTIL_Remove( pEntity );
 			}
@@ -10414,6 +10467,13 @@ void CTFPlayer::ApplyPushFromDamage( const CTakeDamageInfo &info, Vector vecDir 
 		}
 		else
 		{
+			CTFWeaponBaseGrenadeProj *pGrenade = dynamic_cast<CTFWeaponBaseGrenadeProj*>( info.GetInflictor() );
+			int iNewCannon = 0;
+			if ( pGrenade )
+			{
+				CALL_ATTRIB_HOOK_INT_ON_OTHER ( pGrenade->GetOriginalLauncher(), iNewCannon, cannonball_push_back );
+			}
+
 			CTFWeaponBase *pWeapon = dynamic_cast<CTFWeaponBase*>(info.GetWeapon());
 			if ( pWeapon && (pWeapon->GetWeaponID() == TF_WEAPON_COMPOUND_BOW) )
 			{
@@ -10434,6 +10494,11 @@ void CTFPlayer::ApplyPushFromDamage( const CTakeDamageInfo &info, Vector vecDir 
 				}
 				vecForce = vecDir * -DamageForce( WorldAlignSize(), info.GetDamage(), TF_FLARE_PELLET_FORCE * RemapValClamped( flTimeAlive, 0.1f, 1.0f, 1.0f, TF_FLARE_PELLET_FORCE_DISTANCE_SCALE ) );
 				vecForce.z = ( ( GetPlayerClass()->GetClassIndex() == TF_CLASS_HEAVYWEAPONS ) ? ( TF_FLARE_PELLET_FORCE_UPWARD_HEAVY ) : ( TF_FLARE_PELLET_FORCE_UPWARD ) );
+			}
+			else if ( info.GetDamageCustom() == TF_DMG_CUSTOM_CANNONBALL_PUSH && iNewCannon == 2 )
+			{
+				vecForce = vecDir * -DamageForce( WorldAlignSize(), info.GetDamage(), TF_CANNONBALL_FORCE_SCALE );
+				vecForce.z = ( ( GetPlayerClass()->GetClassIndex() == TF_CLASS_HEAVYWEAPONS ) ? ( TF_CANNONBALL_FORCE_UPWARD * 2 ) : TF_CANNONBALL_FORCE_UPWARD );
 			}
 			else if ( info.GetDamageCustom() == TF_DMG_CUSTOM_KART )
 			{
@@ -10788,7 +10853,7 @@ int CTFPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 							(int)GetAbsOrigin().y,
 							(int)GetAbsOrigin().z );
 
-						int bNewDartGun = 1;
+						bool bNewDartGun = true;
 						CALL_ATTRIB_HOOK_INT_ON_OTHER ( pSniper, bNewDartGun, obsolete )
 						if ( ( IsHeadshot( info.GetDamageCustom() ) || LastHitGroup() == HITGROUP_HEAD ) && bNewDartGun )
 						{
@@ -10819,7 +10884,7 @@ int CTFPlayer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			{
 				int iExplosiveShot = 0;
 				CALL_ATTRIB_HOOK_INT_ON_OTHER( pTFAttacker, iExplosiveShot, explosive_sniper_shot );
-				if ( iExplosiveShot )
+				if ( iExplosiveShot && !m_Shared.IsInvulnerable() )
 				{
 					pSniper->ExplosiveHeadShot( pTFAttacker, this );
 				}
@@ -11028,7 +11093,7 @@ bool CTFPlayer::ShouldGib( const CTakeDamageInfo &info )
 			return true;
 	}
 
-	if ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC )
+	if ( ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 		return true;
 
 	int iCritOnHardHit = 0;
@@ -11577,14 +11642,13 @@ void CTFPlayer::CheckSpellHalloweenDeathGhosts( const CTakeDamageInfo &info, CTF
 		CALL_ATTRIB_HOOK_INT_ON_OTHER( pWeapon, iHalloweenDeathGhosts, halloween_death_ghosts );
 		if ( iHalloweenDeathGhosts > 0 )
 		{
-			if ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_BLUE )
-			{
-				DispatchParticleEffect( "halloween_player_death_blue", pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
-			}
-			else if ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_RED )
-			{
-				DispatchParticleEffect( "halloween_player_death", pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
-			}
+			const char *pszParticle = ( pTFVictim->GetTeam()->GetTeamNumber() == TF_TEAM_BLUE ) ?
+				"halloween_player_death_blue" : "halloween_player_death";
+
+			// Use TE_TFParticleEffect rather than DispatchParticleEffect: the latter goes through te->DispatchEffect,
+			// which culls the killer during their usercmd (SuppressHostEvents), and the client doesn't predict this effect.
+			CPVSFilter filter( pTFVictim->GetAbsOrigin() );
+			TE_TFParticleEffect( filter, 0.0, pszParticle, pTFVictim->GetAbsOrigin() + Vector( 0, 0, 32 ), vec3_angle );
 		}
 	}
 }
@@ -11622,8 +11686,8 @@ void CTFPlayer::OnKilledOther_Effects( CBaseEntity *pVictim, const CTakeDamageIn
 		int iTargetHealth = ( int )( ( ( float )iRestoreHealthToPercentageOnKill / 100.0f ) * ( float )iRestoreMax ) + 1;
 
 		int iHonorbound = 0;
-		CALL_ATTRIB_HOOK_INT( iHonorbound, honorbound );
-		int iBaseMaxHealth = iHonorbound < 2 ? ( GetMaxHealth() * 1.5 ) : GetMaxHealth(),
+		CALL_ATTRIB_HOOK_INT_ON_OTHER( pWeapon, iHonorbound, honorbound );
+		int iBaseMaxHealth = iHonorbound == 2 ? GetMaxHealth() : GetMaxHealth() * 1.5,
 			iNewHealth = Min( GetHealth() + iTargetHealth, iBaseMaxHealth ),
 			iDeltaHealth = Max(iNewHealth - GetHealth(), 0);
 
@@ -11747,7 +11811,8 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 		if ( ( info.GetAttacker() == info.GetInflictor() && info.GetAttacker() && info.GetAttacker()->IsBSPModel() ) ||
 			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_TRIGGER_HURT ) ||
 			 ( info.GetDamageType() & DMG_VEHICLE ) ||
-			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) )
+			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || // a croc got him!
+			 ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 		{
 			pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 10.0 );
 
@@ -12627,7 +12692,7 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 			CTFPlayer *pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 5.0 );
 			if ( pRecentDamager )
 			{
-				if ( info.GetDamageCustom() != TF_DMG_CUSTOM_CROC )
+				if ( ( info.GetDamageCustom() != TF_DMG_CUSTOM_CROC ) && ( info.GetDamageCustom() != TF_DMG_CUSTOM_NUTCRACKER ) )
 				{
 					info_modified.SetDamageCustom( TF_DMG_CUSTOM_SUICIDE );
 				}
@@ -12999,7 +13064,8 @@ void CTFPlayer::Event_Killed( const CTakeDamageInfo &info )
 	if ( ( info.GetAttacker() == info.GetInflictor() && info.GetAttacker() && info.GetAttacker()->IsBSPModel() ) ||
 		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_TRIGGER_HURT ) ||
 		 ( info.GetDamageType() & DMG_VEHICLE ) ||
-		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) )
+		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_CROC ) || // a croc got him!
+		 ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER ) )
 	{
 		CTFPlayer *pRecentDamager = TFGameRules()->GetRecentDamager( this, 1, 5.0 );
 		if ( pRecentDamager )
@@ -15786,10 +15852,10 @@ void CTFPlayer::SpyDeadRingerDeath( const CTakeDamageInfo& info )
 	if ( !CanGoInvisible( true ) || ( m_Shared.GetSpyCloakMeter() < 100.0f ) )
 		return;
 
-	int iNewFeignDeath = 1;
+	bool bNewFeignDeath = true;
 	CTFWeaponInvis *pWpn = (CTFWeaponInvis *)Weapon_OwnsThisID( TF_WEAPON_INVIS );
-	CALL_ATTRIB_HOOK_INT_ON_OTHER( pWpn, iNewFeignDeath, obsolete );
-	if ( iNewFeignDeath )
+	CALL_ATTRIB_HOOK_INT_ON_OTHER( pWpn, bNewFeignDeath, obsolete );
+	if ( bNewFeignDeath )
 	{
 		m_Shared.SetSpyCloakMeter( 50.0f );
 	}
@@ -15799,7 +15865,7 @@ void CTFPlayer::SpyDeadRingerDeath( const CTakeDamageInfo& info )
 	FeignDeath( info, true );
 
 	// Go feign death.
-	float feign_duration = iNewFeignDeath ? tf_feign_death_duration.GetFloat() : 6.f;
+	float feign_duration = bNewFeignDeath ? tf_feign_death_duration.GetFloat() : 6.f;
 	m_Shared.AddCond( TF_COND_FEIGN_DEATH, feign_duration );
 	m_bGoingFeignDeath = false;
 }
@@ -18023,12 +18089,7 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 					// Pyro needs high defense while he's taunting
 					int iMode = 0;
 					CALL_ATTRIB_HOOK_INT( iMode, burn_damage_earns_rage );
-					if ( iMode == 1 )
-					{
-						m_Shared.AddCond( TF_COND_MEGAHEAL, 2.60f );
-						m_Shared.AddCond( TF_COND_INVULNERABLE_USER_BUFF, 2.60f );
-					}
-					else
+					if ( iMode == 2 )
 					{
 						m_Shared.AddCond( TF_COND_DEFENSEBUFF_HIGH, 3.0f );
 						if ( GetHealth() < GetMaxHealth() )
@@ -18036,7 +18097,11 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 							SetHealth( GetMaxHealth() );
 						}
 					}
-					
+					else
+					{
+						m_Shared.AddCond( TF_COND_MEGAHEAL, 2.60f );
+						m_Shared.AddCond( TF_COND_INVULNERABLE_USER_BUFF, 2.60f );
+					}
 				}
 			}
 		}
@@ -18107,6 +18172,11 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 		}
 		else if ( !V_stricmp( szResponse, "scenes/player/pyro/low/taunt_bubbles.vcd" ) )
 		{
+			CTFWeaponBase *pWeapon = GetActiveTFWeapon();
+			if ( pWeapon )
+			{
+				pWeapon->SetIsBeingRepurposedForTaunt( true );
+			}
 			m_flTauntAttackTime = gpGlobals->curtime + 3.0f;
 			m_iTauntAttack = TAUNTATK_PYRO_ARMAGEDDON;
 
@@ -18223,6 +18293,11 @@ void CTFPlayer::Taunt( taunts_t iTauntIndex, int iTauntConcept )
 	{
 		if ( !V_stricmp( szResponse, "scenes/player/engineer/low/taunt07.vcd" ) )
 		{
+			CTFWeaponBase *pWeapon = GetActiveTFWeapon();
+			if ( pWeapon )
+			{
+				pWeapon->SetIsBeingRepurposedForTaunt( true );
+			}
 			m_flTauntAttackTime = gpGlobals->curtime + 3.695f;
 			m_iTauntAttack = TAUNTATK_ENGINEER_GUITAR_SMASH;
 		}
@@ -18624,6 +18699,13 @@ void CTFPlayer::DoTauntAttack( void )
 						if ( !pVictim->IsMiniBoss() )
 						{
 							pVictim->m_Shared.StunPlayer( 3.0f, 1.0, TF_STUN_BOTH | TF_STUN_NO_EFFECTS, this );
+							if ( iTauntAttack == TAUNTATK_SNIPER_ARROW_STAB_IMPALE )
+							{
+								if ( pVictim->m_Shared.IsControlStunned() && ff_allow_taunt_huntsman_duel.GetBool() )
+								{
+									pVictim->m_flTauntNextStartTime = gpGlobals->curtime;
+								}
+							}
 						}
 
 						if ( iTauntAttack == TAUNTATK_ENGINEER_ARM_IMPALE )

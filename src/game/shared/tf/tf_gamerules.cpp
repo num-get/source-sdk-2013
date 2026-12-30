@@ -127,6 +127,7 @@
 	#include "tf_party.h"
 	#include "tf_autobalance.h"
 	#include "player_voice_listener.h"
+	#include "vcollide_parse.h"
 #endif
 
 #include "tf_mann_vs_machine_stats.h"
@@ -432,7 +433,29 @@ static MapInfo_t s_CommunityMaps[] = {
 	{ "koth_dusker", "Dusker", "#Gametype_Koth" },
 	{ "arena_afterlife", "Afterlife", "#Gametype_Arena" },
 	{ "ctf_doublecross_event", "Devilcross", "#Gametype_CTF" },
-	{ "sd_marshlands", "Marshlands", "#GameType_HTF" },
+	{ "htf_marshlands", "Marshlands", "#GameType_HTF" },
+	{ "pd_nutcracker", "Nutcracker", "#Gametype_PlayerDestruction" },
+	{ "cppl_gavle", "Gavle", "#TF_AttackDefend" },
+	{ "ctf_sidewinder", "Sidewinder", "#Gametype_CTF" },
+	{ "2koth_abbey", "Abbey", "#Gametype_Koth" },
+	{ "koth_winter_ridge", "Winter Ridge", "#Gametype_Koth" },
+	{ "plr_matterhorn", "Matterhorn", "#Gametype_EscortRace" },
+	{ "koth_dryfield", "Dryfield", "#Gametype_Koth" },
+	{ "koth_camp_saxton", "Camp Saxton", "#Gametype_Koth" },
+	{ "koth_shorelight", "Shorelight", "#Gametype_Koth" },
+	{ "pl_redwood", "Redwood", "#Gametype_Escort" },
+	{ "cp_premuda", "Premuda", "#TF_AttackDefend" },
+	{ "cp_mojave", "Mojave", "#TF_AttackDefend" },
+	{ "cp_holyhell", "HolyHell", "#Gametype_CP" },
+	{ "pl_aridpass_event", "Scarypass", "#Gametype_Escort" },
+	{ "koth_trainsawlaser", "Trainsawlaser", "#Gametype_Koth" },
+	{ "ctf_medi_evil", "Medi-Evil", "#Gametype_CTF" },
+	{ "cp_wildcat_event", "Scaredy-Cat", "#TF_AttackDefend" },
+	{ "pl_permafrost", "Permafrost", "#Gametype_Escort" },
+	{ "pl_sawtooth", "Sawtooth", "#Gametype_Escort" },
+	{ "cp_outpost", "Outpost", "#TF_AttackDefend" },
+	{ "koth_fjord", "Fjord", "#Gametype_Koth" },
+	{ "koth_databank_snowy", "Snowbank", "#Gametype_Koth" },
 };
 
 /*
@@ -630,7 +653,37 @@ static FeaturedWorkshopMap_t s_FeaturedWorkshopMaps[] = {
 	{ "koth_dusker",			3562630084 },
 	{ "arena_afterlife",		3557320996 },
 	{ "ctf_doublecross_event",	3024700002 },
-	{ "sd_marshlands",			3565681202 },
+	{ "htf_marshlands",			3565681202 },
+
+	// Smissmas 2025
+	{ "pd_nutcracker",			3593391553 },
+	{ "cppl_gavle",				3362948939 },
+	{ "ctf_sidewinder",			3066697592 },
+	{ "2koth_abbey",			3603406052 },
+	{ "koth_winter_ridge",		3460960153 },
+	{ "plr_matterhorn",			3363695104 },
+
+	// Summer 2026
+	{ "koth_dryfield",			3462326252 },
+	{ "koth_camp_saxton",		2967708872 },
+	{ "koth_shorelight",		2808425307 },
+	{ "pl_redwood",				3717818537 },
+	{ "cp_premuda",				3608335815 },
+	{ "cp_mojave",				460544858 },
+
+	// Halloween 2026
+	{ "cp_holyhell",			3028289051 },
+	{ "pl_aridpass_event",		3795171524 },
+	{ "koth_trainsawlaser",		3566434696 },
+	{ "ctf_medi_evil",			3795568883 },
+	{ "cp_wildcat_event",		3563662184 },
+
+	// Smissmas 2026
+	{ "pl_permafrost",			3599730332 },
+	{ "pl_sawtooth",			3830928069 },
+	{ "cp_outpost",				3834254425 },
+	{ "koth_fjord",				3364324332 },
+	{ "koth_databank_snowy",	3068764773 },
 };
 
 */
@@ -709,6 +762,7 @@ ConVar training_can_select_weapon_item1		( "training_can_select_weapon_item1", "
 ConVar training_can_select_weapon_item2		( "training_can_select_weapon_item2", "1", FCVAR_REPLICATED, "In training player select item 2." );
 
 ConVar tf_birthday_ball_chance( "tf_birthday_ball_chance", "100", FCVAR_REPLICATED, "Percent chance of a birthday beach ball spawning at each round start" );
+ConVar tf_christmas_ball_chance( "tf_christmas_ball_chance", "100", FCVAR_REPLICATED, "Percent chance of a christmas beach ball spawning at each round start" );
 
 ConVar tf_halloween_boss_spawn_interval( "tf_halloween_boss_spawn_interval", "480", FCVAR_CHEAT, "Average interval between boss spawns, in seconds" );
 ConVar tf_halloween_boss_spawn_interval_variation( "tf_halloween_boss_spawn_interval_variation", "60", FCVAR_CHEAT, "Variation of spawn interval +/-" );
@@ -859,17 +913,24 @@ ConVar tf_medieval_autorp( "tf_medieval_autorp", "1", FCVAR_REPLICATED | FCVAR_N
 ConVar tf_sticky_radius_ramp_time( "tf_sticky_radius_ramp_time", "2.0", FCVAR_DEVELOPMENTONLY | FCVAR_CHEAT | FCVAR_REPLICATED, "Amount of time to get full radius after arming" );
 ConVar tf_sticky_airdet_radius( "tf_sticky_airdet_radius", "0.85", FCVAR_DEVELOPMENTONLY | FCVAR_CHEAT | FCVAR_REPLICATED, "Radius Scale if detonated in the air" );
 
-ConVar ff_minigun_spinup_penalty ( "ff_minigun_spinup_penalty", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "Apply damage and accuracy penalty on the minigun during the first second of spun-up time." );
-ConVar ff_new_shield_charge ( "ff_new_shield_charge", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "0 - guaranteed melee crit on a shield bash, only deal impact damage if the charge meter is <40%, each head increases impact damage by 20%, 1 - impact damage at any range, remove debuff, each head increases impact damage by 10%, 75% slower deploy and holster speed on sword weapons." );
-ConVar ff_use_new_grenade( "ff_use_new_grenade", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "Uses the modern grenade explosion radius (146Hu) instead of the older ones (159Hu), direct hit will always deal full damage rather than depending on where the grenade struck the enemy." );
-ConVar ff_use_new_parachute ( "ff_use_new_parachute", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "Remove the parachute updraft effect while on fire, -25% max air velocity, cannot redeploy parachute." );
-ConVar ff_old_kamikaze ( "ff_old_kamikaze", "0", FCVAR_NOTIFY | FCVAR_REPLICATED, "Equipping the Rocket Jumper prevents self damage from the Kamikaze taunt kill." );
-ConVar ff_lunchbox_self_healing ( "ff_lunchbox_self_healing", "0", FCVAR_NOTIFY | FCVAR_REPLICATED, "Heal yourself instantly by throwing a lunch box item to the ground." );
-ConVar ff_new_weapon_switch_speed ( "ff_new_weapon_switch_speed", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "0.5s weapon switch time instead of 0.67s." );
-ConVar ff_old_healonkill ( "ff_old_healonkill", "0", FCVAR_NOTIFY | FCVAR_REPLICATED, "Restore the ability to overheal when gaining health on a kill." );
-ConVar ff_allow_taunt_sticky ( "ff_allow_taunt_sticky", "0", FCVAR_NOTIFY | FCVAR_REPLICATED, "Allow Demoman to detonate stickies while taunting." );
-ConVar ff_disable_dropped_weapon ( "ff_disable_dropped_weapon", "0", FCVAR_NOTIFY | FCVAR_REPLICATED, "Fallen ammo packs are replaced with weapons." );
-ConVar ff_use_new_flame( "ff_use_new_flame", "1", FCVAR_NOTIFY | FCVAR_REPLICATED, "0 - Old Flamethrower particle and old afterburn mechanic, 1 - Modern Flamethrower particle, 2 - Modern Flamethrower particle without density ramp up nerf" );
+ConVar ff_minigun_spinup_penalty( "ff_minigun_spinup_penalty", "1", FCVAR_REPLICATED, "Apply damage and accuracy penalty on the minigun during the first second of spun-up time." );
+ConVar ff_use_new_grenade( "ff_use_new_grenade", "1", FCVAR_REPLICATED, "Uses the modern grenade explosion radius (146Hu) instead of the older ones (159Hu), direct hit will always deal full damage rather than depending on where the grenade struck the enemy." );
+ConVar ff_use_new_parachute( "ff_use_new_parachute", "1", FCVAR_REPLICATED, "Remove the parachute updraft effect while on fire, -25% max air velocity, cannot redeploy parachute." );
+ConVar ff_old_kamikaze( "ff_old_kamikaze", "0", FCVAR_REPLICATED, "Equipping the Rocket Jumper prevents self damage from the Kamikaze taunt kill." );
+ConVar ff_lunchbox_self_healing( "ff_lunchbox_self_healing", "0", FCVAR_REPLICATED, "Heal yourself instantly by throwing a lunch box item to the ground." );
+ConVar ff_new_weapon_switch_speed( "ff_new_weapon_switch_speed", "1", FCVAR_REPLICATED, "0.5s weapon switch time instead of 0.67s." );
+ConVar ff_old_healonkill( "ff_old_healonkill", "0", FCVAR_REPLICATED, "Restore the ability to overheal when gaining health on a kill." );
+ConVar ff_allow_taunt_sticky( "ff_allow_taunt_sticky", "0", FCVAR_REPLICATED, "Allow Demoman to detonate stickies while taunting." );
+ConVar ff_disable_dropped_weapon( "ff_disable_dropped_weapon", "0", FCVAR_REPLICATED, "Fallen ammo packs are replaced with weapons." );
+ConVar ff_use_new_flame( "ff_use_new_flame", "1", FCVAR_REPLICATED, "0 - Old Flamethrower particle and old afterburn mechanic, 1 - Modern Flamethrower particle, 2 - Modern Flamethrower particle without density ramp up nerf." );
+ConVar ff_use_new_airblast( "ff_use_new_airblast", "1", FCVAR_REPLICATED, "If set to 0, restore pre-JI airblast." );
+ConVar ff_allow_taunt_medigun_heal( "ff_allow_taunt_medigun_heal", "0", FCVAR_REPLICATED, "Allow Medic to continue healing while taunting." );
+ConVar ff_allow_jump_after_scoped_shot( "ff_allow_jump_after_scoped_shot", "0", FCVAR_REPLICATED, "Can jump immediately after firing a scoped shot." );
+ConVar ff_disable_minigun_flinch_immunity( "ff_disable_minigun_flinch_immunity", "0", FCVAR_REPLICATED, "Disable Sniper's flinch immunity against long range Minigun hits." );
+ConVar ff_allow_taunt_huntsman_duel( "ff_allow_taunt_huntsman_duel", "0", FCVAR_REPLICATED, "Restore Huntsman Sniper's ability to have a taunt duel against another Huntsman Sniper." );
+ConVar ff_building_gun_mettle( "ff_building_gun_mettle", "1", FCVAR_REPLICATED, "Toggles Engineer's hauling move speed, construction, deploy speed for certain buildings, building costs, and minigun resistance. Set to 1 by default" );
+ConVar ff_spy_gun_mettle( "ff_spy_gun_mettle", "1", FCVAR_REPLICATED, "Toggles Spy's higher move speed, debuff reduction while cloaked, and damage to sapped Sentries. Set to 1 by default" );
+ConVar ff_medic_tough_break( "ff_medic_tough_break", "1", FCVAR_REPLICATED, "Toggles Medic's higher self regen when healing a hurt patient, 3x ÜberCharge build rate during setup time, and mirroring patient's speed with non-Quick-Fix Medigun. Set to 1 by default" );
 
 #ifndef GAME_DLL
 extern ConVar cl_burninggibs;
@@ -1148,6 +1209,10 @@ ConVar tf_competitive_required_late_join_timeout( "tf_competitive_required_late_
                                                   "How long to wait for late joiners in matches requiring full player counts before canceling the match" );
 ConVar tf_competitive_required_late_join_confirm_timeout( "tf_competitive_required_late_join_confirm_timeout", "30", FCVAR_DEVELOPMENTONLY,
                                                           "How long to wait for the GC to confirm we're in the late join pool before canceling the match" );
+
+ConVar tf_ready_countdown_reduce_per_player( "tf_ready_countdown_reduce_per_player", "30", FCVAR_NONE, "How many seconds we should reduce the countdown timer by per player readying up" );
+ConVar tf_ready_countdown_minimum( "tf_ready_countdown_minimum", "60", FCVAR_NONE, "When players ready up never reduce the countdown timer below this number of seconds" );
+
 #endif // GAME_DLL
 
 ConVar tf_gamemode_community ( "tf_gamemode_community", "0", FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_DEVELOPMENTONLY );
@@ -1593,6 +1658,13 @@ IMPLEMENT_NETWORKCLASS_ALIASED( TFGameRulesProxy, DT_TFGameRulesProxy )
 #endif
 
 #ifdef GAME_DLL
+// Networked string buffers on the game rules object. NetProps.SetPropString needs these to know the buffer size.
+BEGIN_SIMPLE_DATADESC( CTFGameRules )
+	DEFINE_AUTO_ARRAY( m_pszTeamGoalStringRed, FIELD_CHARACTER ),
+	DEFINE_AUTO_ARRAY( m_pszTeamGoalStringBlue, FIELD_CHARACTER ),
+	DEFINE_AUTO_ARRAY( m_pszCustomUpgradesFile, FIELD_CHARACTER ),
+END_DATADESC()
+
 BEGIN_DATADESC( CTFGameRulesProxy )
 //=============================================================================
 // HPE_BEGIN:
@@ -3091,14 +3163,24 @@ void CTFGameRules::PlayerReadyStatus_UpdatePlayerState( CTFPlayer *pTFPlayer, bo
 	{
 		if ( IsMannVsMachineMode() || IsCompetitiveMode() )
 		{
-			// Reduce timer as each player hits Ready, but only once per-player
-			if ( !m_bPlayerReadyBefore[nEntIndex] && m_flRestartRoundTime > gpGlobals->curtime + 60.f )
+			int nReadyCountdownMinimum = tf_ready_countdown_minimum.GetInt();
+			int nReadyCountdownReducePerPlayer = tf_ready_countdown_reduce_per_player.GetInt();
+
+			const IMatchGroupDescription *pMatchDesc = GetMatchGroupDescription( GetCurrentMatchGroup() );
+			if ( pMatchDesc )
 			{
-				float flReduceBy = 30.f;
-				if ( m_flRestartRoundTime < gpGlobals->curtime + 90.f )
+				nReadyCountdownMinimum = pMatchDesc->GetReadyCountdownMinimum();
+				nReadyCountdownReducePerPlayer = pMatchDesc->GetReadyCountdownReducePerPlayer();
+			}
+
+			// Reduce timer as each player hits Ready, but only once per-player
+			if ( !m_bPlayerReadyBefore[nEntIndex] && ( m_flRestartRoundTime > gpGlobals->curtime + nReadyCountdownMinimum ) )
+			{
+				float flReduceBy = nReadyCountdownReducePerPlayer;
+				if ( m_flRestartRoundTime < ( gpGlobals->curtime + nReadyCountdownReducePerPlayer + nReadyCountdownMinimum ) )
 				{
-					// Never reduce below 60 seconds remaining
-					flReduceBy = m_flRestartRoundTime - gpGlobals->curtime - 60.f;
+					// Never reduce below tf_ready_countdown_minimum seconds remaining
+					flReduceBy = ( m_flRestartRoundTime - gpGlobals->curtime - nReadyCountdownMinimum );
 				}
 
 				m_flRestartRoundTime -= flReduceBy;
@@ -3348,8 +3430,6 @@ CTFGameRules::CTFGameRules()
 
 	SetCTFCaptureBonusTime( -1 );
 
-	m_hasSpawnedToy = false;
-
 	m_flCapInProgressBuffer = 0.f;
 
 	m_bMannVsMachineAlarmStatus = false;
@@ -3489,7 +3569,8 @@ CTFGameRules::CTFGameRules()
 
 	for ( int i = 0; i < TF_TEAM_COUNT; i++ )
 	{
-		m_bHasSpawnedSoccerBall[i] = false;
+		m_bHasSpawnedSoccerBall[ i ] = false;
+		m_hasSpawnedToy[ i ] = false;
 	}
 
 	m_flCheckPlayersConnectingTime = 0;
@@ -3856,7 +3937,12 @@ CTFGameRules::EUserNextMapVote CTFGameRules::GetWinningVote( int (&nVotes)[ EUse
 #endif
 
 		nTotalPlayers++;
-		nVotes[ TFGameRules()->PlayerNextMapVoteState( iPlayerIndex ) ]++;
+		EUserNextMapVote eVote = TFGameRules()->PlayerNextMapVoteState( iPlayerIndex );
+		if ( eVote < 0 || eVote >= NUM_VOTE_STATES )
+		{
+			eVote = USER_NEXT_MAP_VOTE_UNDECIDED;
+		}
+		nVotes[ eVote ]++;
 	}
 
 	if ( nVotes[ USER_NEXT_MAP_VOTE_UNDECIDED ] == nTotalPlayers )
@@ -4719,10 +4805,10 @@ void CTFGameRules::CleanUpMap( void )
 	}
 
 #ifdef GAME_DLL
-	m_hasSpawnedToy = false;
 	for ( int i = 0; i < TF_TEAM_COUNT; i++ )
 	{
-		m_bHasSpawnedSoccerBall[i] = false;
+		m_bHasSpawnedSoccerBall[ i ] = false;
+		m_hasSpawnedToy[ i ] = false;
 	}
 
 	// If we're in a mode with upgrades, we force the players to recreate their weapons on next spawn.
@@ -5689,14 +5775,11 @@ void CTFGameRules::RadiusDamage( CTFRadiusDamageInfo &info )
 				// Heal on hits
 				int iModHealthOnHit = 0;
 				CALL_ATTRIB_HOOK_INT_ON_OTHER( info.dmgInfo->GetWeapon(), iModHealthOnHit, add_health_on_radius_damage );
-				int iOldModHealthOnHit = 0;
-				CALL_ATTRIB_HOOK_INT_ON_OTHER( info.dmgInfo->GetWeapon(), iOldModHealthOnHit, add_onhit_addhealth2 );
-				if ( iModHealthOnHit || iOldModHealthOnHit )
+				if ( iModHealthOnHit )
 				{
 					// Scale Health mod with damage dealt, input being the maximum amount of health possible
 					float flScale = Clamp( nDamageDealt / flBaseDamage, 0.f, 1.0f );
 					iModHealthOnHit = (int)( (float)iModHealthOnHit * flScale );
-					iModHealthOnHit += (int)( (float)iOldModHealthOnHit * iDamageEnemies );
 					int iHealed = info.dmgInfo->GetAttacker()->TakeHealth( iModHealthOnHit, DMG_GENERIC );
 					if ( iHealed )
 					{
@@ -5827,28 +5910,27 @@ int CTFRadiusDamageInfo::ApplyToEntity( CBaseEntity *pEntity )
 	flAdjustedDamage = RemapValClamped( flDistanceToEntity, 0, flRadius, dmgInfo->GetDamage(), dmgInfo->GetDamage() * flFalloff );
 
 	CTFWeaponBase *pWeapon = dynamic_cast<CTFWeaponBase *>(dmgInfo->GetWeapon());
-	int iNewGrenade = 1;
-	CALL_ATTRIB_HOOK_INT_ON_OTHER ( pWeapon, iNewGrenade, obsolete )
+	bool bNewGrenade = true;
+	CALL_ATTRIB_HOOK_INT_ON_OTHER ( pWeapon, bNewGrenade, obsolete )
 
 	// Grenades & Pipebombs do less damage to ourselves.
 	if ( pEntity == dmgInfo->GetAttacker() && pWeapon )
 	{
 		switch( pWeapon->GetWeaponID() )
 		{
-			case TF_WEAPON_PIPEBOMBLAUNCHER :
 			case TF_WEAPON_GRENADELAUNCHER :
+				if ( !bNewGrenade || !ff_use_new_grenade.GetBool() )
+				{
+					flAdjustedDamage *= 1.12f;
+				}
+			case TF_WEAPON_PIPEBOMBLAUNCHER :
 			case TF_WEAPON_CANNON :
 				flAdjustedDamage *= 0.75f;
 				break;
 			case TF_WEAPON_STICKBOMB :
-				if (iNewGrenade)
+				if ( bNewGrenade )
 					flAdjustedDamage *= 0.75f;
 				break;
-		}
-
-		if ( pWeapon->GetWeaponID() == TF_WEAPON_GRENADELAUNCHER && ( !iNewGrenade || !ff_use_new_grenade.GetBool() ) )
-		{
-			flAdjustedDamage *= 1.12f;
 		}
 	}
 
@@ -5937,7 +6019,10 @@ void CTFGameRules::RadiusDamage( const CTakeDamageInfo &info, const Vector &vecS
 //-----------------------------------------------------------------------------
 bool CTFGameRules::ApplyOnDamageModifyRules( CTakeDamageInfo &info, CBaseEntity *pVictimBaseEntity, bool bAllowDamage )
 {
-	if (!info.GetDamageForForceCalc()) info.SetDamageForForceCalc( info.GetDamage() );
+	if ( !info.GetDamageForForceCalc() )
+	{
+		info.SetDamageForForceCalc( info.GetDamage() );
+	}
 	bool bDebug = tf_debug_damage.GetBool();
 
 	CTFPlayer *pVictim = ToTFPlayer( pVictimBaseEntity );
@@ -6263,7 +6348,7 @@ bool CTFGameRules::ApplyOnDamageModifyRules( CTakeDamageInfo &info, CBaseEntity 
 				if ( IsHeadshot( info.GetDamageCustom() ) || pVictim->LastHitGroup() == HITGROUP_HEAD )
 				{
 					CTFSniperRifle *pSniper = static_cast< CTFSniperRifle* >( pWeapon );
-					int bNewDartGun = 1;
+					bool bNewDartGun = true;
 					CALL_ATTRIB_HOOK_INT_ON_OTHER ( pSniper, bNewDartGun, obsolete )
 					if ( pSniper->IsZoomed() && pSniper->GetJarateTime() )
 					{
@@ -7002,9 +7087,12 @@ static bool CheckMedicResist( ETFCond ePassiveCond, ETFCond eDeployedCond, CTFPl
 	Assert( pTFProvider );
 	
 	float flDamageScale = 0.f;
-	//float flCritBarDeplete = 0.f;
+	float flCritBarDeplete = 0.f;
 	bool bUberResist = false;
 
+	CWeaponMedigun* pMedigun = dynamic_cast<CWeaponMedigun*>( pTFProvider->Weapon_OwnsThisID( TF_WEAPON_MEDIGUN ) );
+	bool bIsNewVaccinator = true;
+	CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pMedigun, bIsNewVaccinator, obsolete );
 	if( pTFProvider )
 	{
 		switch( eActiveCond )
@@ -7012,40 +7100,43 @@ static bool CheckMedicResist( ETFCond ePassiveCond, ETFCond eDeployedCond, CTFPl
 		case TF_COND_MEDIGUN_UBER_BULLET_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_bullet_resist_deployed );
 			bUberResist = true;
-//			if ( bCrit )
-//			{
-//				CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_bullet_percent_bar_deplete );
-//			}
+			if ( bCrit )
+			{
+				CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_bullet_percent_bar_deplete );
+			}
 			break;
 
 		case TF_COND_MEDIGUN_SMALL_BULLET_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_bullet_resist_passive );
+			bUberResist = !bIsNewVaccinator;
 			break;
 
 		case TF_COND_MEDIGUN_UBER_BLAST_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_blast_resist_deployed );
 			bUberResist = true;
-			//if( bCrit )
-			//{
-			//	CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_blast_percent_bar_deplete );
-			//}
+			if( bCrit )
+			{
+				CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_blast_percent_bar_deplete );
+			}
 			break;
 
 		case TF_COND_MEDIGUN_SMALL_BLAST_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_blast_resist_passive );
+			bUberResist = !bIsNewVaccinator;
 			break;
 
 		case TF_COND_MEDIGUN_UBER_FIRE_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_fire_resist_deployed );
 			bUberResist = true;
-//			if( bCrit )
-//			{
-//				CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_fire_percent_bar_deplete );
-//			}
+			if( bCrit )
+			{
+				CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flCritBarDeplete, medigun_crit_fire_percent_bar_deplete );
+			}
 			break;
 
 		case TF_COND_MEDIGUN_SMALL_FIRE_RESIST:
 			CALL_ATTRIB_HOOK_FLOAT_ON_OTHER( pTFProvider, flDamageScale, medigun_fire_resist_passive );
+			bUberResist = !bIsNewVaccinator;
 			break;
 		}
 	}
@@ -7059,28 +7150,28 @@ static bool CheckMedicResist( ETFCond ePassiveCond, ETFCond eDeployedCond, CTFPl
 	if( flDamageScale < 0.f ) 
 		flDamageScale = 0.f;
 
-	//// Dont let the medic heal themselves when they take damage
-	//if( pTFProvider && pTFProvider != pVictim )
-	//{
-	//	// Heal the medic for 10% of the incoming damage
-	//	int nHeal = flRawDamage * 0.10f;
-	//	// Heal!
-	//	int iHealed = pTFProvider->TakeHealth( nHeal, DMG_GENERIC );
+	// Dont let the medic heal themselves when they take damage
+	if( pTFProvider && pTFProvider != pVictim && !bIsNewVaccinator )
+	{
+		// Heal the medic for 25% of the incoming damage
+		int nHeal = flRawDamage * 0.25f;
+		// Heal!
+		int iHealed = pTFProvider->TakeHealth( nHeal, DMG_GENERIC );
 
-	//	// Tell them about it!
-	//	if ( iHealed )
-	//	{
-	//		CTF_GameStats.Event_PlayerHealedOther( pTFProvider, iHealed );
-	//	}
+		// Tell them about it!
+		if ( iHealed )
+		{
+			CTF_GameStats.Event_PlayerHealedOther( pTFProvider, iHealed );
+		}
 
-	//	IGameEvent *event = gameeventmanager->CreateEvent( "player_healonhit" );
-	//	if ( event )
-	//	{
-	//		event->SetInt( "amount", nHeal );
-	//		event->SetInt( "entindex", pTFProvider->entindex() );
-	//		gameeventmanager->FireEvent( event ); 
-	//	}
-	//}
+		IGameEvent *event = gameeventmanager->CreateEvent( "player_healonhit" );
+		if ( event )
+		{
+			event->SetInt( "amount", nHeal );
+			event->SetInt( "entindex", pTFProvider->entindex() );
+			gameeventmanager->FireEvent( event ); 
+		}
+	}
 
 	IGameEvent* event = gameeventmanager->CreateEvent( "damage_resisted" );
 	if ( event )
@@ -7094,14 +7185,14 @@ static bool CheckMedicResist( ETFCond ePassiveCond, ETFCond eDeployedCond, CTFPl
 		flCritBonusDamage = ( pVictim->m_Shared.InCond( TF_COND_HEALING_DEBUFF ) ) ? flCritBonusDamage * PYRO_AFTERBURN_HEALING_REDUCTION : 0.f;
 
 		//CWeaponMedigun* pMedigun = dynamic_cast<CWeaponMedigun*>( pTFProvider->Weapon_OwnsThisID( TF_WEAPON_MEDIGUN ) );
-		//if( pMedigun )
-		//{
-		//	if( pMedigun->GetChargeLevel() > 0.f && pMedigun->IsReleasingCharge() )
+		if( pMedigun )
+		{
+			if( pMedigun->GetChargeLevel() > 0.f && pMedigun->IsReleasingCharge() )
 		//	{
 		//		flCritBonusDamage = 0;
 		//	}
-		//	pMedigun->SubtractCharge( flCritBarDeplete );
-		//}
+			pMedigun->SubtractCharge( flCritBarDeplete );
+		}
 	}
 
 	// Scale the damage!
@@ -7428,17 +7519,17 @@ float CTFGameRules::ApplyOnDamageAliveModifyRules( const CTakeDamageInfo &info, 
 		outParams.bSendPreFeignDamage = false;
 		if ( pVictim && pVictim->IsPlayerClass( TF_CLASS_SPY ) && ( info.GetDamageCustom() != TF_DMG_CUSTOM_TELEFRAG ) && !pVictim->IsTaunting() && !iAttackIgnoresResists )
 		{
+			bool bNewFeignDeath = true;
+			CTFWeaponInvis *pWatch = (CTFWeaponInvis *) pVictim->Weapon_OwnsThisID( TF_WEAPON_INVIS );
+			CALL_ATTRIB_HOOK_INT_ON_OTHER( pWatch, bNewFeignDeath, obsolete );
 			// Reduce damage taken if we have recently feigned death.
 			if ( pVictim->m_Shared.InCond( TF_COND_FEIGN_DEATH ) || pVictim->m_Shared.IsFeignDeathReady() )
 			{
 				// Damage reduction is proportional to cloak remaining (60%->20%)
-				int iNewFeignDeath = 1;
-				CTFWeaponInvis *pWatch = (CTFWeaponInvis *) pVictim->Weapon_OwnsThisID( TF_WEAPON_INVIS );
-				CALL_ATTRIB_HOOK_INT_ON_OTHER( pWatch, iNewFeignDeath, obsolete );
-				float flDamageReduction = iNewFeignDeath ? RemapValClamped( pVictim->m_Shared.GetSpyCloakMeter(), 50.0f, 0.0f, tf_feign_death_damage_scale.GetFloat(), tf_stealth_damage_reduction.GetFloat() ): 0.1f;
+				float flDamageReduction = !bNewFeignDeath ? 0.1f : RemapValClamped( pVictim->m_Shared.GetSpyCloakMeter(), 50.0f, 0.0f, tf_feign_death_damage_scale.GetFloat(), tf_stealth_damage_reduction.GetFloat() );
 
 				// On Activate Reduce Remaining Cloak by 50%
-				if ( pVictim->m_Shared.IsFeignDeathReady() && iNewFeignDeath )
+				if ( pVictim->m_Shared.IsFeignDeathReady() && bNewFeignDeath )
 				{
 					flDamageReduction = tf_feign_death_activate_damage_scale.GetFloat();
 				}
@@ -7448,7 +7539,7 @@ float CTFGameRules::ApplyOnDamageAliveModifyRules( const CTakeDamageInfo &info, 
 
 				flRealDamage *= flDamageReduction;
 
-				if ( !pVictim->m_Shared.IsFeignDeathReady() && !iNewFeignDeath )
+				if ( !pVictim->m_Shared.IsFeignDeathReady() && !bNewFeignDeath )
 				{
 					pVictim->m_Shared.ReduceFeignDeathDuration( RemapValClamped ( flRealDamage, 0.1f, 25.f, 0.1f, 2.5f ) );
 				}
@@ -7468,7 +7559,7 @@ float CTFGameRules::ApplyOnDamageAliveModifyRules( const CTakeDamageInfo &info, 
 				}
 			}
 			// Standard Stealth gives small damage reduction
-			else if ( pVictim->m_Shared.InCond( TF_COND_STEALTHED ) )
+			else if ( pVictim->m_Shared.InCond( TF_COND_STEALTHED ) && !( !bNewFeignDeath && pWatch->HasFeignDeath() ) && ff_spy_gun_mettle.GetBool() )
 			{
 				flRealDamage *= tf_stealth_damage_reduction.GetFloat();
 			}
@@ -7514,7 +7605,7 @@ float CTFGameRules::ApplyOnDamageAliveModifyRules( const CTakeDamageInfo &info, 
 			if ( info.GetWeapon() )
 			{
 				int iNoSelfBlastDamage = 0;
-				if ( ff_old_kamikaze.GetBool() )
+				if ( ff_old_kamikaze.GetBool() && info.GetDamageCustom() == TF_DMG_CUSTOM_TAUNTATK_GRENADE )
 				{
 					CALL_ATTRIB_HOOK_INT_ON_OTHER( info.GetAttacker(), iNoSelfBlastDamage, no_self_blast_dmg );
 				}
@@ -11574,10 +11665,22 @@ void CTFGameRules::PlayerKilled( CBasePlayer *pVictim, const CTakeDamageInfo &in
 	CTFPlayer *pTFPlayerScorer = ToTFPlayer( pScorer );
 	if ( pScorer )
 	{	
-		CalcDominationAndRevenge( pTFPlayerScorer, info.GetWeapon(), pTFPlayerVictim, false, &iDeathFlags );
+		// Credit the same weapon the strange kill tracking below does (wrangled sentry kills go to the
+		// Wrangler, deflected projectiles go to the deflecting weapon), falling back to the raw damage
+		// weapon for cosmetic kills like the Mantreads.
+		CBaseEntity *pScorerKillEaterWeapon = GetKilleaterWeaponFromDamageInfo( &info );
+		if ( !pScorerKillEaterWeapon )
+		{
+			pScorerKillEaterWeapon = info.GetWeapon();
+		}
+
+		CalcDominationAndRevenge( pTFPlayerScorer, pScorerKillEaterWeapon, pTFPlayerVictim, false, &iDeathFlags );
 		if ( pAssister )
 		{
-			CalcDominationAndRevenge( pAssister, info.GetWeapon(), pTFPlayerVictim, true, &iDeathFlags );
+			// No strange credit for assisted dominations/revenge. The damage weapon belongs to the scorer
+			// (the GC rejects it since the assister doesn't own it), and we don't track which of the
+			// assister's weapons contributed -- their active weapon may not be the one they used.
+			CalcDominationAndRevenge( pAssister, NULL, pTFPlayerVictim, true, &iDeathFlags );
 		}
 	}
 	pTFPlayerVictim->SetDeathFlags( iDeathFlags );	
@@ -12511,6 +12614,10 @@ const char *CTFGameRules::GetKillingWeaponName( const CTakeDamageInfo &info, CTF
 	else if ( info.GetDamageCustom() == TF_DMG_CUSTOM_TAUNTATK_TRICKSHOT )
 	{
 		killer_weapon_name = "tf_weapon_taunt_trickshot";
+	}
+	else if ( info.GetDamageCustom() == TF_DMG_CUSTOM_NUTCRACKER )
+	{
+		killer_weapon_name = "nutcracker";
 	}
 	else if ( pScorer && pInflictor && ( pInflictor == pScorer ) )
 	{
@@ -15054,10 +15161,10 @@ int CTFGameRules::DistributeCurrencyAmount( int nAmount, CTFPlayer *pTFPlayer /*
 //-----------------------------------------------------------------------------
 void CTFGameRules::RoundRespawn( void )
 {
-	m_hasSpawnedToy = false;
 	for ( int i = 0; i < TF_TEAM_COUNT; i++ )
 	{
-		m_bHasSpawnedSoccerBall[i] = false;
+		m_bHasSpawnedSoccerBall[ i ] = false;
+		m_hasSpawnedToy[ i ] = false;
 	}
 
 	// remove any buildings, grenades, rockets, etc. the player put into the world
@@ -15265,11 +15372,26 @@ void CTFGameRules::ClientCommandKeyValues( edict_t *pEntity, KeyValues *pKeyValu
 		}
 		else if ( FStrEq( pszCommand, "TestItems" ) )
 		{
-			pTFPlayer->ItemTesting_Start( pKeyValues );
+			// KeyValues from ClientCommand don't use the global symbol table and their strings/symbols vanish, which
+			// breaks the itemtest machinery.  This behavior is to avoid malicious clients filling our string cache, but
+			// breaks code like itemtest that thinks any KV object name string has infinite lifetime.
+			//
+			// Make a clean copy of the keyvalues to get around that, but first make sure this is a listen server host
+			// so we don't re-create said security issue.
+			if ( pTFPlayer == UTIL_GetListenServerHost() )
+			{
+				KeyValuesAD keyValuesCopyWithGlobalStrings( pKeyValues->MakeCopy() );
+				pTFPlayer->ItemTesting_Start( keyValuesCopyWithGlobalStrings );
+			}
 		}
 		else if ( FStrEq( pszCommand, "TestItemsBotUpdate" ) )
 		{
-			ItemTesting_SetupFromKV( pKeyValues );
+			if ( pTFPlayer == UTIL_GetListenServerHost() )
+			{
+				// See TestItems comment
+				KeyValuesAD keyValuesCopyWithGlobalStrings( pKeyValues->MakeCopy() );
+				ItemTesting_SetupFromKV( keyValuesCopyWithGlobalStrings );
+			}
 		}
 		else if ( FStrEq( pszCommand, "MVM_Upgrade" ) )
 		{
@@ -16922,7 +17044,7 @@ bool CTFGameRules::PlayerMayCapturePoint( CBasePlayer *pPlayer, int iPointIndex,
 		return false;
 	}
 
-	int iBlockCapping = 1;
+	bool bBlockCapping = true;
 #ifdef GAME_DLL
 	for ( int i = 0; i < pTFPlayer->m_Shared.GetNumHealers(); i++ )
 	{
@@ -16933,12 +17055,12 @@ bool CTFGameRules::PlayerMayCapturePoint( CBasePlayer *pPlayer, int iPointIndex,
 		CWeaponMedigun *pMedigun = dynamic_cast <CWeaponMedigun*>( pMedic->GetActiveTFWeapon() );
 		if ( pMedigun && pMedigun->IsReleasingCharge() && pMedigun->GetMedigunType() == MEDIGUN_QUICKFIX )
 		{
-			CALL_ATTRIB_HOOK_INT_ON_OTHER ( pMedigun, iBlockCapping, obsolete );
+			CALL_ATTRIB_HOOK_INT_ON_OTHER ( pMedigun, bBlockCapping, obsolete );
 		}
 	}
 #endif
 
-	if ( ( pTFPlayer->m_Shared.IsInvulnerable() || ( iBlockCapping && pTFPlayer->m_Shared.InCond( TF_COND_MEGAHEAL ) ) ) && !IsMannVsMachineMode() )
+	if ( ( pTFPlayer->m_Shared.IsInvulnerable() || ( bBlockCapping && pTFPlayer->m_Shared.InCond( TF_COND_MEGAHEAL ) ) ) && !IsMannVsMachineMode() )
 	{
 		if ( pszReason )
 		{
@@ -17219,14 +17341,16 @@ void CTFGameRules::SetUpVisionFilterKeyValues( void )
 	// No special vision
 	KeyValues *pKVFlag = new KeyValues( "0" );
 	pKVFlag->SetString( "flamethrower_rainbow_new_flame", "new_flame" );						
-	//pKVFlag->SetString( "flamethrower_rainbow_FP", "flamethrower" );
+	pKVFlag->SetString( "flamethrower_rainbow", "flamethrower" );
+	pKVFlag->SetString( "flamethrower_rainbow_FP", "flamethrower" );
 	pKVBlock->AddSubKey( pKVFlag );
 
 	// Pyrovision
 	pKVFlag = new KeyValues( "1" );		//TF_VISION_FILTER_PYRO
 	pKVFlag->SetString( "new_flame", "flamethrower_rainbow_new_flame");							// We weren't changing the default flamethrower previously; let's do that going forward
 	pKVFlag->SetString( "flamethrower_rainbow_new_flame", "flamethrower_rainbow_new_flame" );	// Rainblower defaults to rainbows and we want to ensure that we use it
-	//pKVFlag->SetString( "flamethrower_rainbow_FP", "flamethrower_rainbow_FP" );
+	pKVFlag->SetString( "flamethrower_rainbow", "flamethrower_rainbow" );
+	pKVFlag->SetString( "flamethrower_rainbow_FP", "flamethrower_rainbow_FP" );
 	pKVFlag->SetString( "projectile_fireball", "projectile_fireball_pyrovision" );
 	pKVFlag->SetString( "taunt_pyro_gasblast_fireblast", "taunt_pyro_gasblast_rainbow" );
 	pKVFlag->SetString( "burningplayer_blue", "burningplayer_rainbow_blue" );
@@ -17498,13 +17622,17 @@ void CTFGameRules::SetUpVisionFilterKeyValues( void )
 	// No special vision
 	pKVFlag = new KeyValues( "0" );
 	pKVFlag->SetString( "models/weapons/c_models/c_rainblower/c_rainblower.mdl", "models/weapons/c_models/c_flamethrower/c_flamethrower.mdl" );
-	pKVFlag->SetString( "models/weapons/c_models/c_lollichop/c_lollichop.mdl", "models/weapons/w_models/w_fireaxe.mdl" );
+	pKVFlag->SetString( "models/weapons/c_models/c_lollichop/c_lollichop.mdl", "models/weapons/c_models/c_fireaxe_pyro/c_fireaxe_pyro.mdl" );
+	pKVFlag->SetString( "models/weapons/c_models/c_rainblower/c_rainblower_festivizer.mdl", "models/weapons/c_models/c_flamethrower/c_flamethrower_festivizer.mdl" );
+	pKVFlag->SetString( "models/weapons/c_models/c_lollichop/c_lollichop_festivizer.mdl", "models/weapons/c_models/c_fireaxe_pyro/c_fireaxe_pyro_festivizer.mdl" );
 	pKVBlock->AddSubKey( pKVFlag );
 
 	// Pyrovision
 	pKVFlag = new KeyValues( "1" );
 	pKVFlag->SetString( "models/weapons/c_models/c_rainblower/c_rainblower.mdl", "models/weapons/c_models/c_rainblower/c_rainblower.mdl" );		//explicit set for pyrovision
 	pKVFlag->SetString( "models/weapons/c_models/c_lollichop/c_lollichop.mdl", "models/weapons/c_models/c_lollichop/c_lollichop.mdl" );
+	pKVFlag->SetString( "models/weapons/c_models/c_rainblower/c_rainblower_festivizer.mdl", "models/weapons/c_models/c_rainblower/c_rainblower_festivizer.mdl" );
+	pKVFlag->SetString( "models/weapons/c_models/c_lollichop/c_lollichop_festivizer.mdl", "models/weapons/c_models/c_lollichop/c_lollichop_festivizer.mdl" );
 
 	pKVFlag->SetString( "models/player/items/demo/demo_bombs.mdl", "models/player/items/all_class/mtp_bottle_demo.mdl" );
 	pKVFlag->SetString( "models/player/items/pyro/xms_pyro_bells.mdl", "models/player/items/all_class/mtp_bottle_pyro.mdl" );
@@ -20372,10 +20500,7 @@ void CTFGameRules::OnPlayerSpawned( CTFPlayer *pPlayer )
 	if ( !IsInTraining() )
 	{
 		// Birthday beachball ball spawning.
-		if ( IsBirthday() &&
-			 !m_hasSpawnedToy &&
-			 pPlayer->GetTeamNumber() == TF_TEAM_BLUE &&				// always give ball to first blue player, since they are often trapped during setup
-			 RandomInt( 0, 100 ) < tf_birthday_ball_chance.GetInt() )
+		if ( IsBirthday() && !m_hasSpawnedToy[ pPlayer->GetTeamNumber() ] && ( RandomInt( 0, 100 ) < tf_birthday_ball_chance.GetInt() ) )
 		{
 			Vector vDropSpot;
 			if ( CanFindBallSpawnLocation( pPlayer->WorldSpaceCenter(), &vDropSpot ) )
@@ -20383,10 +20508,27 @@ void CTFGameRules::OnPlayerSpawned( CTFPlayer *pPlayer )
 				CPhysicsProp *ball = CreateBeachBall( vDropSpot, pPlayer->GetAbsAngles() );
 				if ( ball )
 				{
-					m_hasSpawnedToy = true;
+					m_hasSpawnedToy[ pPlayer->GetTeamNumber() ] = true;
 
 					// turn on the birthday skin
 					ball->m_nSkin = 1;
+				}
+			}
+		}
+
+		// Christmas beachball ball spawning.
+		if ( TF_IsHolidayActive( kHoliday_Christmas ) && !m_hasSpawnedToy[ pPlayer->GetTeamNumber() ] && ( RandomInt( 0, 100 ) < tf_christmas_ball_chance.GetInt() ) )
+		{
+			Vector vDropSpot;
+			if ( CanFindBallSpawnLocation( pPlayer->WorldSpaceCenter(), &vDropSpot ) )
+			{
+				CPhysicsProp *ball = CreateBeachBall( vDropSpot, pPlayer->GetAbsAngles() );
+				if ( ball )
+				{
+					m_hasSpawnedToy[ pPlayer->GetTeamNumber() ] = true;
+
+					// turn on the christmas skin
+					ball->m_nSkin = 2;
 				}
 			}
 		}
@@ -21585,12 +21727,67 @@ static CPhysicsProp *CreatePhysicsToy( const char* pszModelName, const Vector &v
 
 CPhysicsProp *CreateBeachBall( const Vector &vSpawnPos, const QAngle &qSpawnAngles )
 {
-	return CreatePhysicsToy( "models/props_gameplay/ball001.mdl", vSpawnPos, qSpawnAngles );
+	CPhysicsProp *pBall = CreatePhysicsToy( "models/props_gameplay/ball001.mdl", vSpawnPos, qSpawnAngles );
+	if ( !pBall )
+		return NULL;
+
+	IPhysicsObject *pHullObject = pBall->VPhysicsGetObject();
+	if ( !pHullObject )
+		return pBall;
+
+	float flRadius = pBall->CollisionProp()->OBBMaxs().x;
+	if ( flRadius <= 0.0f )
+		return pBall;
+
+	solid_t solid;
+	if ( !PhysModelParseSolid( solid, pBall, pBall->GetModelIndex() ) )
+		return pBall;
+
+	// vphysics doesn't support drag on spheres, so approximate it with damping
+	const float flDragReferenceSpeed = 5.0f;
+	const float flDragReferenceSpin = 3.0f;
+	const float flRadiusMeters = flRadius * 0.0254f;
+	const float flProjectedArea = M_PI * flRadiusMeters * flRadiusMeters;
+	const float flAngularDragBasis = 7.2f * flRadiusMeters * flRadiusMeters * flRadiusMeters / solid.params.mass;
+	solid.params.damping += solid.params.dragCoefficient * flProjectedArea / solid.params.mass * flDragReferenceSpeed;
+	solid.params.rotdamping += 2.0f * solid.params.dragCoefficient * flAngularDragBasis * flDragReferenceSpin;
+
+	IPhysicsObject *pSphereObject = PhysSphereCreate( pBall, flRadius, pBall->GetAbsOrigin(), solid );
+	if ( !pSphereObject )
+		return pBall;
+
+	pSphereObject->SetCallbackFlags( pHullObject->GetCallbackFlags() );
+	pSphereObject->SetGameFlags( pHullObject->GetGameFlags() );
+	pSphereObject->SetContents( pHullObject->GetContents() );
+
+	pBall->VPhysicsDestroyObject();
+	pBall->VPhysicsSetObject( pSphereObject );
+	pBall->SetMoveType( MOVETYPE_VPHYSICS );
+	pSphereObject->Wake();
+
+	return pBall;
 }
 
 CPhysicsProp *CreateSoccerBall( const Vector &vSpawnPos, const QAngle &qSpawnAngles )
 {
 	return CreatePhysicsToy( "models/player/items/scout/soccer_ball.mdl", vSpawnPos, qSpawnAngles );
+}
+
+void ApplyProjectileImpulseToPhysicsProp( CBaseEntity *pTarget, const Vector &vecDir, const Vector &vecPos, float flScale /*= 1.0f*/ )
+{
+	if ( !pTarget || pTarget->IsPlayer() || ( pTarget->GetMoveType() != MOVETYPE_VPHYSICS ) )
+		return;
+
+	if ( g_pPasstimeLogic && ( g_pPasstimeLogic->GetBall() == pTarget ) )
+		return;
+
+	IPhysicsObject *pPhysics = pTarget->VPhysicsGetObject();
+	if ( !pPhysics || !pPhysics->IsMoveable() )
+		return;
+
+	CTakeDamageInfo info;
+	CalculateBulletDamageForce( &info, TF_AMMO_PRIMARY, vecDir, vecPos, flScale );
+	pPhysics->ApplyForceOffset( info.GetDamageForce(), info.GetDamagePosition() );
 }
 
 
